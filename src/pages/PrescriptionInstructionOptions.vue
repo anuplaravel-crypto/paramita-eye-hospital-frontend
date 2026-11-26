@@ -3,7 +3,7 @@
     <header class="page-head">
       <div>
         <h1 class="page-title">Prescription Instruction Options</h1>
-        <p class="page-sub">Manage the options used in prescription dose, frequency, duration, meal timing, and instruction fields.</p>
+        <p class="page-sub">Manage the options used in prescription dose, frequency, duration, meal timing, instructions, and advice.</p>
       </div>
       <button class="btn btn-primary" type="button" @click="openDialog()"><Plus :size="17" /> Add Option</button>
     </header>
@@ -106,7 +106,7 @@
               <div class="field">
                 <label :for="'option-' + activeType">{{ currentTab.label }} <span class="required">*</span></label>
                 <input v-if="activeType === 'meal_timing'" :id="'option-' + activeType" v-model.trim="form.meal_timing" class="input" :class="{ 'input-invalid': fieldErrors[activeType] }" type="text" maxlength="30" placeholder="e.g. Before meal or After meal" :readonly="readOnly" required :aria-invalid="Boolean(fieldErrors[activeType])" :aria-describedby="fieldErrors[activeType] ? 'option-value-error' : undefined" />
-                <textarea v-else-if="activeType === 'instruction'" :id="'option-' + activeType" v-model.trim="form[activeType]" class="input instruction-input" :class="{ 'input-invalid': fieldErrors[activeType] }" rows="4" :readonly="readOnly" required :aria-invalid="Boolean(fieldErrors[activeType])" :aria-describedby="fieldErrors[activeType] ? 'option-value-error' : undefined"></textarea>
+                <textarea v-else-if="activeType === 'instruction' || activeType === 'advice'" :id="'option-' + activeType" v-model.trim="form[activeType]" class="input instruction-input" :class="{ 'input-invalid': fieldErrors[activeType] }" rows="4" :maxlength="activeType === 'advice' ? 5000 : undefined" :placeholder="activeType === 'advice' ? 'Enter patient advice' : undefined" :readonly="readOnly" required :aria-invalid="Boolean(fieldErrors[activeType])" :aria-describedby="fieldErrors[activeType] ? 'option-value-error' : undefined"></textarea>
                 <input v-else :id="'option-' + activeType" v-model.trim="form[activeType]" class="input" :class="{ 'input-invalid': fieldErrors[activeType] }" type="text" maxlength="100" :readonly="readOnly" required :aria-invalid="Boolean(fieldErrors[activeType])" :aria-describedby="fieldErrors[activeType] ? 'option-value-error' : undefined" />
                 <small v-if="fieldErrors[activeType]" id="option-value-error" class="field-error" role="alert">{{ fieldErrors[activeType] }}</small>
               </div>
@@ -143,6 +143,7 @@ const tabs = [
   { type: 'duration', label: 'Duration' },
   { type: 'instruction', label: 'Instructions' },
   { type: 'meal_timing', label: 'Meal timing' },
+  { type: 'advice', label: 'Advice' },
 ]
 const options = ref([])
 const dosages = ref([])
@@ -155,7 +156,7 @@ const dialogOpen = ref(false)
 const dialogMode = ref('create')
 const editingOption = ref(null)
 const fieldErrors = ref({})
-const form = reactive({ dosage_form_id: '', route: '', dose: '', frequency: '', duration: '', instruction: '', meal_timing: '', sort_order: 0, is_active: true })
+const form = reactive({ dosage_form_id: '', route: '', dose: '', frequency: '', duration: '', instruction: '', meal_timing: '', advice: '', sort_order: 0, is_active: true })
 
 const currentTab = computed(() => tabs.find((tab) => tab.type === activeType.value) || tabs[0])
 const activeDosages = computed(() => dosages.value.filter((dosage) => dosage.is_active))
@@ -184,6 +185,7 @@ function selectTab(type) {
   search.value = ''
   dialogOpen.value = false
   fieldErrors.value = {}
+  if (type === 'advice') openDialog()
 }
 
 function optionValueLabel(option) {
@@ -218,7 +220,7 @@ async function loadPageData() {
 function resetForm() {
   Object.assign(form, {
     dosage_form_id: activeDosages.value[0] ? String(activeDosages.value[0].id) : '',
-    route: '', dose: '', frequency: '', duration: '', instruction: '', meal_timing: '',
+    route: '', dose: '', frequency: '', duration: '', instruction: '', meal_timing: '', advice: '',
     sort_order: typeCounts.value[activeType.value] || 0,
     is_active: true,
   })
@@ -264,6 +266,7 @@ async function saveOption() {
       duration: activeType.value === 'duration' ? form.duration : null,
       instruction: activeType.value === 'instruction' ? form.instruction : null,
       meal_timing: activeType.value === 'meal_timing' ? form.meal_timing : null,
+      advice: activeType.value === 'advice' ? form.advice : null,
       sort_order: form.sort_order,
       is_active: form.is_active,
     }
@@ -310,7 +313,7 @@ onMounted(loadPageData)
 .option-card { overflow: hidden; }
 .option-table { min-width: 740px; }
 .actions-heading { text-align: right; }
-.option-value { font-weight: 650; }
+.option-value { font-weight: 650; white-space: pre-wrap; }
 .option-total { color: var(--muted); font-size: 12px; }
 .option-actions { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
 .danger-action { color: #dc2626; }
