@@ -21,14 +21,14 @@
     </section>
     <Teleport to="body">
     <div v-if="activeTask" class="modal-backdrop" @click.self="closeReport"><section class="report-modal" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
-      <header class="modal-header"><div><h2 id="report-modal-title">{{ isReadOnly ? 'Investigation report' : 'Write investigation report' }}</h2><p>{{ activeTask.patient_name || 'Patient' }} · {{ activeTask.investigation_name || 'Investigation' }} · Receipt {{ activeTask.receipt_number || '—' }}</p></div><button class="icon-button" type="button" aria-label="Close report" @click="closeReport"><X :size="20" /></button></header>
+      <header class="modal-header"><div><h2 id="report-modal-title">{{ isSubmitted ? 'Investigation report' : 'Write investigation report' }}</h2><p>{{ formatPatientName(activeTask.patient_name) }} · {{ activeTask.investigation_name || 'Investigation' }} · Receipt {{ activeTask.receipt_number || '—' }}</p></div><button class="icon-button" type="button" aria-label="Close report" :disabled="saving" @click="closeReport"><X :size="20" /></button></header>
       <div class="modal-body">
         <div class="report-context"><span><small>Patient contact</small><strong>{{ activeTask.contact_number || '—' }}</strong></span><span><small>Doctor</small><strong>{{ activeTask.doctor_name || '—' }}</strong></span><span><small>Receipt date</small><strong>{{ formatDate(activeTask.receipt_date) }}</strong></span></div>
-        <label class="form-field" for="report-findings"><span>Findings <b v-if="!isReadOnly" class="required-mark" aria-hidden="true">*</b></span><textarea id="report-findings" v-model="form.findings" rows="7" maxlength="20000" :readonly="isReadOnly" :aria-invalid="Boolean(validationErrors.findings)" :aria-describedby="validationErrors.findings ? 'report-findings-error' : 'report-findings-hint'" placeholder="Enter investigation observations and measurements"></textarea><small v-if="validationErrors.findings" id="report-findings-error" class="field-error">{{ validationErrors.findings }}</small><small v-else id="report-findings-hint" class="field-hint">Record the findings from the performed investigation.</small></label>
-        <label class="form-field" for="report-impression"><span>Impression</span><textarea id="report-impression" v-model="form.impression" rows="3" maxlength="5000" :readonly="isReadOnly" placeholder="Optional interpretation or summary"></textarea></label>
-        <div v-if="activeTask.report?.technician_name" class="report-meta"><span>Prepared by {{ activeTask.report.technician_name }}</span><span v-if="activeTask.report.submitted_at">Submitted {{ formatDateTime(activeTask.report.submitted_at) }}</span></div>
+        <label class="form-field" for="report-findings"><span>Findings <b class="required-mark" aria-hidden="true">*</b></span><textarea id="report-findings" v-model="form.findings" rows="7" maxlength="20000" :aria-invalid="Boolean(validationErrors.findings)" :aria-describedby="validationErrors.findings ? 'report-findings-error' : 'report-findings-hint'" placeholder="Enter investigation observations and measurements"></textarea><small v-if="validationErrors.findings" id="report-findings-error" class="field-error">{{ validationErrors.findings }}</small><small v-else id="report-findings-hint" class="field-hint">Record the findings from the performed investigation.</small></label>
+        <label class="form-field" for="report-impression"><span>Impression</span><textarea id="report-impression" v-model="form.impression" rows="3" maxlength="5000" :aria-invalid="Boolean(validationErrors.impression)" :aria-describedby="validationErrors.impression ? 'report-impression-error' : undefined" placeholder="Optional interpretation or summary"></textarea><small v-if="validationErrors.impression" id="report-impression-error" class="field-error">{{ validationErrors.impression }}</small></label>
+        <div v-if="activeTask.report?.technician_name" class="report-meta"><span>Prepared by {{ activeTask.report.technician_name }}</span><span v-if="activeTask.report.submitted_at">Submitted {{ formatDateTime(activeTask.report.submitted_at) }}</span><span v-if="activeTask.report.updated_at">Last updated {{ formatDateTime(activeTask.report.updated_at) }}</span></div>
       </div>
-      <footer class="modal-footer"><button class="btn btn-outline" type="button" :disabled="saving" @click="closeReport">{{ isReadOnly ? 'Close' : 'Cancel' }}</button><template v-if="!isReadOnly"><button class="btn btn-outline" type="button" :disabled="saving" @click="saveReport('draft')">{{ saving && savingStatus === 'draft' ? 'Saving...' : 'Save draft' }}</button><button class="btn btn-primary" type="button" :disabled="saving" @click="saveReport('submitted')">{{ saving && savingStatus === 'submitted' ? 'Submitting...' : 'Submit report' }}</button></template></footer>
+      <footer class="modal-footer"><button class="btn btn-outline" type="button" :disabled="saving" @click="closeReport">{{ isSubmitted ? 'Close' : 'Cancel' }}</button><template v-if="isSubmitted"><button class="btn btn-primary" type="button" :disabled="saving" @click="saveReport('submitted')">{{ saving ? 'Saving...' : 'Save' }}</button></template><template v-else><button class="btn btn-outline" type="button" :disabled="saving" @click="saveReport('draft')">{{ saving && savingStatus === 'draft' ? 'Saving...' : 'Save draft' }}</button><button class="btn btn-primary" type="button" :disabled="saving" @click="saveReport('submitted')">{{ saving && savingStatus === 'submitted' ? 'Submitting...' : 'Submit report' }}</button></template></footer>
     </section></div>
     </Teleport>
   </main>
@@ -56,8 +56,14 @@ const filteredTasks = computed(() => {
     return statusMatches && (!query || text.includes(query))
   })
 })
-const isReadOnly = computed(() => activeTask.value?.report_status === 'submitted')
+const isSubmitted = computed(() => activeTask.value?.report_status === 'submitted')
 function statusLabel(status) { return ({ pending: 'Pending', draft: 'Draft', submitted: 'Submitted' })[status] || status }
+function formatPatientName(value) {
+  const name = String(value || '').trim()
+  if (!name) return 'Patient'
+
+  return name.toLocaleLowerCase().replace(/(^|[\s'-])\p{L}/gu, (match) => match.toLocaleUpperCase())
+}
 function formatDate(value) {
   if (!value) return '—'
   const date = new Date(String(value).slice(0, 10) + 'T00:00:00')
@@ -80,6 +86,7 @@ function closeReport() { if (saving.value) return; activeTask.value = null; vali
 async function saveReport(status) {
   validationErrors.value = {}
   if (status === 'submitted' && !form.findings.trim()) { validationErrors.value.findings = 'Enter findings before submitting this report.'; return }
+  const isUpdatingSubmittedReport = isSubmitted.value
   saving.value = true
   savingStatus.value = status
   try {
@@ -88,11 +95,12 @@ async function saveReport(status) {
     const index = tasks.value.findIndex((task) => task.id === updatedTask.id)
     if (index !== -1) tasks.value[index] = updatedTask
     activeTask.value = updatedTask
-    toast.success(status === 'submitted' ? 'Investigation report submitted.' : 'Draft saved.')
+    toast.success(isUpdatingSubmittedReport ? 'Investigation report updated.' : status === 'submitted' ? 'Investigation report submitted.' : 'Draft saved.')
     if (status === 'submitted') activeTask.value = null
   } catch (exception) {
     const responseErrors = exception.response?.data?.errors || {}
     validationErrors.value.findings = responseErrors.findings?.[0] || ''
+    validationErrors.value.impression = responseErrors.impression?.[0] || ''
     const firstMessage = Object.values(responseErrors).flat()[0]
     toast.error(firstMessage || exception.response?.data?.message || 'The report could not be saved.')
   } finally { saving.value = false; savingStatus.value = '' }
