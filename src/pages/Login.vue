@@ -13,14 +13,8 @@
       <div>
         <h2>Caring for your vision<br />with excellence 👁️</h2>
         <p>
-          <template v-if="expectedRole">
-            Exclusive <strong>{{ expectedRole }}</strong> portal — sign in with your
-            {{ expectedRole }} credentials to continue.
-          </template>
-          <template v-else>
-            Admin, Staff and Doctors — one login for everyone. You'll be redirected
-            to your own panel automatically.
-          </template>
+          Admin, Staff, Doctors and Optometrists use one login. You'll be redirected
+          to your own panel automatically.
         </p>
       </div>
 
@@ -56,33 +50,10 @@
     <!-- ===== Form panel ===== -->
     <main class="auth-form-side">
       <div class="auth-card">
-        <template v-if="expectedRole">
-          <span class="badge primary plain" style="font-size: 12.5px; text-transform: capitalize">
-            🔐 {{ expectedRole }} Portal
-          </span>
-          <h1 style="margin-top: 10px">Welcome back 👋</h1>
-          <p class="sub">Sign in to the {{ expectedRole }} panel</p>
-        </template>
-        <template v-else>
-          <h1>Welcome back 👋</h1>
-          <p class="sub">Sign in with your account — you'll be redirected to your panel</p>
-        </template>
+        <h1>Welcome back 👋</h1>
+        <p class="sub">Sign in with your account — you'll be redirected to your panel</p>
 
         <form class="auth-form" novalidate @submit.prevent="handleLogin">
-          <!-- Portal selector -->
-          <div class="role-tags">
-            <button
-              v-for="r in roles"
-              :key="r"
-              type="button"
-              class="role-tag"
-              :class="{ active: expectedRole === r }"
-              @click="goPortal(r)"
-            >
-              {{ r }}
-            </button>
-          </div>
-
           <div class="field">
             <label for="email">Email address <span class="required-mark" aria-hidden="true">*</span></label>
             <input
@@ -138,12 +109,6 @@
             <a href="#" @click.prevent="toast.info('Password reset link sent (demo)')">Forgot password?</a>
           </div>
 
-          <div class="demo-note">
-            <strong>Demo accounts</strong> · click to fill<br />
-            <a href="#" @click.prevent="fillDemo('admin@paramita.com', 'admin123')">admin@paramita.com · admin123</a><br />
-            <a href="#" @click.prevent="fillDemo('staff@paramita.com', 'staff123')">staff@paramita.com · staff123</a><br />
-            <a href="#" @click.prevent="fillDemo('doctor@paramita.com', 'doctor123')">doctor@paramita.com · doctor123</a>
-          </div>
         </form>
       </div>
     </main>
@@ -151,7 +116,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { Eye, CalendarCheck, HeartPulse, ShieldCheck, LogIn, Loader2 } from '@lucide/vue'
@@ -162,28 +127,13 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const year = new Date().getFullYear()
-const roles = ['admin', 'staff', 'doctor']
-
-const expectedRole = computed(() => route.meta.expectedRole ?? null)
 
 const form = ref({
-  email: expectedRole.value ? `${expectedRole.value}@paramita.com` : '',
-  password: expectedRole.value ? `${expectedRole.value}123` : '',
+  email: '',
+  password: '',
 })
 
 const loading = ref(false)
-
-/** Navigate to the selected role's login page. */
-function goPortal(role) {
-  if (expectedRole.value === role) return
-  router.push(`/${role}/login`)
-}
-
-function fillDemo(email, password) {
-  form.value = { email, password }
-  fieldErrors.value = { email: '', password: '' }
-  formError.value = ''
-}
 
 const fieldErrors = ref({ email: '', password: '' })
 const formError = ref('')
@@ -226,15 +176,6 @@ async function handleLogin() {
   try {
     const user = await auth.login(form.value)
     const role = user.roles?.[0]
-
-    // Reject users who try to sign in through a portal for another role.
-    if (expectedRole.value && role !== expectedRole.value) {
-      await auth.logout()
-      toast.error(`Only ${expectedRole.value.toUpperCase()} accounts can sign in through this portal`, {
-        description: `Your account role is ${role}. Please use the correct portal.`,
-      })
-      return
-    }
 
     // Redirect to the user's panel, or to a valid requested destination.
     const redirect = route.query.redirect?.toString()

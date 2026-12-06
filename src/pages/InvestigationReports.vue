@@ -261,7 +261,7 @@ async function loadData() {
     investigations.value = investigationResponse.data.data || []
     const users = userResponse.data.data || []
     doctors.value = users.filter((user) => user.role?.name?.toLowerCase() === 'doctor').sort((a, b) => a.name.localeCompare(b.name))
-    technicians.value = users.filter((user) => ['technishian', 'technician'].includes(user.role?.name?.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name))
+    technicians.value = users.filter((user) => ['technishian', 'technician', 'optometrist'].includes(user.role?.name?.trim().toLowerCase())).sort((a, b) => a.name.localeCompare(b.name))
   } catch (error) {
     pageError.value = error.response?.status ? `Investigation report could not be loaded (HTTP ${error.response.status}).` : 'The API did not respond. Check that Laravel is running, then select Try again.'
   } finally {

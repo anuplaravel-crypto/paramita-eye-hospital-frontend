@@ -37,8 +37,8 @@
       </router-link>
     </nav>
 
-    <div v-if="auth.role === 'admin'" class="nav-label">System</div>
-    <nav v-if="auth.role === 'admin'">
+    <div v-if="auth.roleKey === 'admin'" class="nav-label">System</div>
+    <nav v-if="auth.roleKey === 'admin'">
       <router-link to="/admin/roles" class="nav-item" @click="$emit('close')">
         <Shield :size="19" /> Roles & Permissions
       </router-link>
@@ -66,7 +66,7 @@ import { useAuthStore } from '../../stores/auth'
 import {
   Eye, LayoutDashboard, CalendarDays, Stethoscope, UserRound, UserPlus,
   Settings, FileText, Shield, BadgeDollarSign, HandCoins,
-  Pill,
+  Pill, FlaskConical,
 } from '@lucide/vue'
 
 defineProps({
@@ -77,11 +77,18 @@ defineEmits(['close'])
 const auth = useAuthStore()
 
 const mainMenu = computed(() => {
-  if (auth.role === 'staff') {
+  if (auth.roleKey === 'staff') {
     return [{ to: '/staff/appointments', label: 'Appointments', icon: CalendarDays }]
   }
 
-  if (auth.role === 'doctor') {
+  if (['technician', 'technishian', 'optometrist'].includes(auth.roleKey)) {
+    return [
+      { to: '/optometrist/investigation-tasks', label: 'My Investigation Tasks', icon: FlaskConical },
+      { to: '/optometrist/commissions', label: 'My Commissions', icon: HandCoins },
+    ]
+  }
+
+  if (auth.roleKey === 'doctor') {
     return [
       { to: '/doctor/dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { to: '/doctor/my-appointments', label: 'My Appointments', icon: CalendarDays },
@@ -94,18 +101,20 @@ const mainMenu = computed(() => {
   ]
 })
 
-const manageMenu = computed(() => auth.role !== 'admin' ? [] : [
+const manageMenu = computed(() => auth.roleKey !== 'admin' ? [] : [
   { to: '/admin/doctors', label: 'Doctors', icon: Stethoscope },
   { to: '/admin/staff', label: 'Staff', icon: UserRound },
   { to: '/admin/users', label: 'Users', icon: UserPlus },
   { to: '/admin/investigations', label: 'Investigations', icon: FileText },
   { to: '/admin/complaints', label: 'Complaints', icon: FileText },
+  { to: '/admin/visual-acuity-options', label: 'Visual Acuity Options', icon: Eye },
+  { to: '/admin/surgery-advices', label: 'Surgery Advice', icon: Stethoscope },
   { to: '/admin/dosages', label: 'Dosages', icon: Pill },
   { to: '/admin/prescription-instruction-options', label: 'Prescription Options', icon: FileText },
   { to: '/admin/print-header-settings', label: 'Print Header Settings', icon: FileText },
   { to: '/admin/medicines', label: 'Medicines', icon: FileText },
   { to: '/admin/investigation-receipts', label: 'Investigation Receipts', icon: FileText },
-  { to: '/admin/technician-commission-rates', label: 'Technician Commission Rates', icon: BadgeDollarSign },
-  { to: '/admin/technician-commissions', label: 'Technician Commissions', icon: HandCoins },
+  { to: '/admin/optometrist-commission-rates', label: 'Optometrist Commission Rates', icon: BadgeDollarSign },
+  { to: '/admin/optometrist-commissions', label: 'Optometrist Commissions', icon: HandCoins },
 ])
 </script>

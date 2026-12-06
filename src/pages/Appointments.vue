@@ -60,7 +60,7 @@
             <tr v-for="intake in intakes" :key="intake.serial_number">
               <td><strong class="draft-number">{{ intake.serial_number }}</strong></td>
               <td>{{ formatDate(intake.date) }}</td>
-              <td><strong>{{ intake.name }}</strong></td>
+              <td><strong>{{ intake.name }}</strong><small v-if="intake.patient_code" class="patient-code-cell">{{ intake.patient_code }}</small></td>
               <td>{{ intake.age }} yrs</td>
               <td class="capitalize">{{ intake.gender }}</td>
               <td>{{ intake.phone }}</td>
@@ -90,8 +90,9 @@
       </div>
     </div>
 
-    <div v-if="dialogOpen" class="intake-dialog-backdrop" @click.self="closeDialog">
-      <section class="intake-dialog card" role="dialog" aria-modal="true" aria-labelledby="intake-dialog-title">
+    <Teleport to="body">
+      <div v-if="dialogOpen" class="intake-dialog-backdrop" @click.self="closeDialog">
+        <section class="intake-dialog card" role="dialog" aria-modal="true" aria-labelledby="intake-dialog-title">
         <header class="intake-dialog-head">
           <div>
             <span class="dialog-kicker">{{ mode === 'view' ? 'Appointment details' : 'Patient appointment' }}</span>
@@ -107,23 +108,50 @@
             <span class="muted">Date defaults to today</span>
           </div>
 
-          <div class="intake-fields-grid">
-            <div class="intake-field">
-              <label for="appointment-date">Date <span class="required">*</span></label>
-              <input id="appointment-date" v-model="form.date" type="date" :readonly="mode === 'view'" :class="{ 'input-invalid': fieldErrors.date }" :aria-invalid="Boolean(fieldErrors.date)" :aria-describedby="fieldErrors.date ? 'appointment-date-error' : undefined" required />
-              <small v-if="fieldErrors.date" id="appointment-date-error" class="field-error">{{ fieldErrors.date }}</small>
+          <div class="intake-field appointment-date-field">
+            <label for="appointment-date">Date <span class="required">*</span></label>
+            <input id="appointment-date" v-model="form.date" type="date" :readonly="mode === 'view'" :class="{ 'input-invalid': fieldErrors.date }" :aria-invalid="Boolean(fieldErrors.date)" :aria-describedby="fieldErrors.date ? 'appointment-date-error' : undefined" required />
+            <small v-if="fieldErrors.date" id="appointment-date-error" class="field-error">{{ fieldErrors.date }}</small>
+          </div>
+
+          <div v-if="mode === 'create'" class="patient-search-block">
+            <label for="appointment-patient-search">Find existing patient</label>
+            <div class="patient-search-input">
+              <Search :size="18" />
+              <input id="appointment-patient-search" v-model.trim="patientSearch" type="search" placeholder="Search by Patient ID, name, or phone..." autocomplete="off" aria-label="Search existing patients" />
             </div>
-            <div class="intake-field intake-field-name">
+            <small>Search by patient code, name, or phone. Phone numbers are not unique.</small>
+            <div v-if="patientSearchLoading || patientSuggestions.length || patientSearch.trim().length >= 2" class="patient-suggestions">
+              <p v-if="patientSearchLoading">Searching patients…</p>
+              <button v-for="patient in patientSuggestions" :key="patient.id" type="button" @click="selectPatient(patient)">
+                <span class="patient-suggestion-avatar">{{ patient.name?.slice(0, 1)?.toUpperCase() || 'P' }}</span>
+                <span><strong>{{ patient.name }}</strong><small>{{ patient.patient_code }} · {{ patient.age }} yrs · {{ formatGender(patient.gender) }} · {{ patient.phone }}</small></span>
+              </button>
+              <p v-if="!patientSearchLoading && !patientSuggestions.length && patientSearch.trim().length >= 2">No patients found.</p>
+            </div>
+            <small v-if="patientSearchError" class="field-error" role="alert">{{ patientSearchError }}</small>
+            <div v-if="selectedPatient" class="selected-patient-banner">
+              <span class="selected-patient-icon"><UserRound :size="19" /></span>
+              <span><strong>{{ selectedPatient.name }} · {{ selectedPatient.patient_code }}</strong><small>{{ selectedPatient.age }} yrs · {{ formatGender(selectedPatient.gender) }} · {{ selectedPatient.phone }}</small></span>
+              <button class="btn btn-outline btn-sm" type="button" @click="clearSelectedPatient">Change</button>
+            </div>
+            <button v-if="!selectedPatient" class="text-button register-patient-button" type="button" @click="toggleNewPatientForm">
+              {{ newPatientMode ? 'Cancel new patient registration' : '+ Register new patient' }}
+            </button>
+          </div>
+
+          <div v-if="mode !== 'create' || newPatientMode" class="intake-fields-grid">
+            <div v-if="mode !== 'create' || newPatientMode" class="intake-field intake-field-name">
               <label for="patient-name">Patient name <span class="required">*</span></label>
               <input id="patient-name" v-model.trim="form.patient_name" :readonly="mode === 'view'" :class="{ 'input-invalid': fieldErrors.name }" :aria-invalid="Boolean(fieldErrors.name)" :aria-describedby="fieldErrors.name ? 'patient-name-error' : undefined" autocomplete="name" required />
               <small v-if="fieldErrors.name" id="patient-name-error" class="field-error">{{ fieldErrors.name }}</small>
             </div>
-            <div class="intake-field">
+            <div v-if="mode !== 'create' || newPatientMode" class="intake-field">
               <label for="patient-age">Age (years) <span class="required">*</span></label>
               <input id="patient-age" v-model="form.patient_age" type="number" min="0" max="130" inputmode="numeric" :readonly="mode === 'view'" :class="{ 'input-invalid': fieldErrors.age }" :aria-invalid="Boolean(fieldErrors.age)" :aria-describedby="fieldErrors.age ? 'patient-age-error' : undefined" required />
               <small v-if="fieldErrors.age" id="patient-age-error" class="field-error">{{ fieldErrors.age }}</small>
             </div>
-            <div class="intake-field">
+            <div v-if="mode !== 'create' || newPatientMode" class="intake-field">
               <label for="patient-gender">Gender <span class="required">*</span></label>
               <select id="patient-gender" v-model="form.patient_gender" :disabled="mode === 'view'" :class="{ 'input-invalid': fieldErrors.gender }" :aria-invalid="Boolean(fieldErrors.gender)" :aria-describedby="fieldErrors.gender ? 'patient-gender-error' : undefined" required>
                 <option value="">Select gender</option>
@@ -133,7 +161,7 @@
               </select>
               <small v-if="fieldErrors.gender" id="patient-gender-error" class="field-error">{{ fieldErrors.gender }}</small>
             </div>
-            <div class="intake-field intake-field-phone">
+            <div v-if="mode !== 'create' || newPatientMode" class="intake-field intake-field-phone">
               <label for="patient-phone">Phone number <span class="required">*</span></label>
               <input id="patient-phone" v-model.trim="form.patient_phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX or +8801XXXXXXXXX" :readonly="mode === 'view'" :class="{ 'input-invalid': fieldErrors.phone }" :aria-invalid="Boolean(fieldErrors.phone)" :aria-describedby="fieldErrors.phone ? 'patient-phone-error' : undefined" required />
               <small v-if="fieldErrors.phone" id="patient-phone-error" class="field-error">{{ fieldErrors.phone }}</small>
@@ -154,15 +182,16 @@
             </button>
           </footer>
         </form>
-      </section>
-    </div>
+        </section>
+      </div>
+    </Teleport>
   </section>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
-import { CalendarDays, Eye, LoaderCircle, Pencil, Plus, Save, Search, Trash2, X } from '@lucide/vue'
+import { CalendarDays, Eye, LoaderCircle, Pencil, Plus, Save, Search, Trash2, UserRound, X } from '@lucide/vue'
 import api from '../api/axios'
 
 const intakes = ref([])
@@ -173,16 +202,25 @@ const pageError = ref('')
 const dialogOpen = ref(false)
 const mode = ref('create')
 const selectedIntake = ref(null)
+const selectedPatient = ref(null)
+const patientSearch = ref('')
+const patientSuggestions = ref([])
+const patientSearchLoading = ref(false)
+const patientSearchError = ref('')
+const newPatientMode = ref(false)
 const fieldErrors = ref({})
 const pagination = reactive({ current_page: 1, last_page: 1, total: 0 })
 const form = reactive({ date: todayInput(), patient_name: '', patient_age: '', patient_gender: '', patient_phone: '' })
 let listSearchTimer
+let patientSearchTimer
+let patientSearchRequest = 0
 
 const dialogTitle = computed(() => ({ create: 'Create Appointment', edit: 'Edit Appointment', view: `Appointment #${selectedIntake.value?.serial_number || ''}` }[mode.value]))
 
 onMounted(loadIntakes)
 onBeforeUnmount(() => {
   window.clearTimeout(listSearchTimer)
+  window.clearTimeout(patientSearchTimer)
 })
 
 watch(search, () => {
@@ -190,6 +228,28 @@ watch(search, () => {
   listSearchTimer = window.setTimeout(() => {
     pagination.current_page = 1
     loadIntakes()
+  }, 250)
+})
+
+watch(patientSearch, (value) => {
+  window.clearTimeout(patientSearchTimer)
+  const requestNumber = ++patientSearchRequest
+  patientSuggestions.value = []
+  patientSearchError.value = ''
+  if (mode.value !== 'create' || selectedPatient.value || value.trim().length < 2) {
+    patientSearchLoading.value = false
+    return
+  }
+  patientSearchLoading.value = true
+  patientSearchTimer = window.setTimeout(async () => {
+    try {
+      const { data } = await api.get('/appointments/patients', { params: { search: value.trim() } })
+      if (requestNumber === patientSearchRequest) patientSuggestions.value = data.data || []
+    } catch (error) {
+      if (requestNumber === patientSearchRequest) patientSearchError.value = error.response?.data?.message || 'Patients could not be searched.'
+    } finally {
+      if (requestNumber === patientSearchRequest) patientSearchLoading.value = false
+    }
   }, 250)
 })
 
@@ -218,6 +278,41 @@ function openCreate() {
   dialogOpen.value = true
 }
 
+function selectPatient(patient) {
+  selectedPatient.value = patient
+  newPatientMode.value = false
+  patientSearch.value = ''
+  patientSuggestions.value = []
+  patientSearchError.value = ''
+  form.patient_name = patient.name
+  form.patient_age = String(patient.age)
+  form.patient_gender = patient.gender
+  form.patient_phone = patient.phone
+  fieldErrors.value = {}
+}
+
+function clearSelectedPatient() {
+  selectedPatient.value = null
+  form.patient_name = ''
+  form.patient_age = ''
+  form.patient_gender = ''
+  form.patient_phone = ''
+  fieldErrors.value = {}
+}
+
+function toggleNewPatientForm() {
+  newPatientMode.value = !newPatientMode.value
+  selectedPatient.value = null
+  patientSearch.value = ''
+  patientSuggestions.value = []
+  patientSearchError.value = ''
+  form.patient_name = ''
+  form.patient_age = ''
+  form.patient_gender = ''
+  form.patient_phone = ''
+  fieldErrors.value = {}
+}
+
 async function openEdit(intake) {
   try {
     const { data } = await api.get(`/appointments/${intake.serial_number}`)
@@ -229,6 +324,8 @@ async function openEdit(intake) {
     form.patient_age = String(record.age)
     form.patient_gender = record.gender
     form.patient_phone = record.phone
+    selectedPatient.value = null
+    newPatientMode.value = false
     fieldErrors.value = {}
     pageError.value = ''
     dialogOpen.value = true
@@ -247,6 +344,8 @@ async function openView(intake) {
     form.patient_age = String(record.age)
     form.patient_gender = record.gender
     form.patient_phone = record.phone
+    selectedPatient.value = null
+    newPatientMode.value = false
     mode.value = 'view'
     fieldErrors.value = {}
     pageError.value = ''
@@ -259,12 +358,20 @@ async function openView(intake) {
 async function saveIntake() {
   fieldErrors.value = {}
   pageError.value = ''
-  const payload = {
-    date: form.date,
-    name: form.patient_name.trim(),
-    age: form.patient_age === '' ? '' : Number(form.patient_age),
-    gender: form.patient_gender,
-    phone: form.patient_phone.trim(),
+  if (mode.value === 'create' && !selectedPatient.value && !newPatientMode.value) {
+    pageError.value = 'Search for an existing patient or register a new patient first.'
+    return
+  }
+  const payload = { date: form.date }
+  if (mode.value === 'create' && selectedPatient.value) {
+    payload.patient_id = selectedPatient.value.id
+  } else {
+    Object.assign(payload, {
+      name: form.patient_name.trim(),
+      age: form.patient_age === '' ? '' : Number(form.patient_age),
+      gender: form.patient_gender,
+      phone: form.patient_phone.trim(),
+    })
   }
   saving.value = true
   try {
@@ -272,8 +379,9 @@ async function saveIntake() {
       await api.put(`/appointments/${selectedIntake.value.serial_number}`, payload)
       toast.success('Appointment updated successfully.')
     } else {
-      await api.post('/appointments', payload)
-      toast.success('Appointment created successfully.')
+      const response = await api.post('/appointments', payload)
+      const createdAppointment = response.data.data || response.data
+      toast.success(`Appointment created successfully${createdAppointment.patient_code ? ' for ' + createdAppointment.patient_code : ''}.`)
     }
     closeDialog()
     pagination.current_page = 1
@@ -313,6 +421,12 @@ function resetForm() {
   form.patient_age = ''
   form.patient_gender = ''
   form.patient_phone = ''
+  selectedPatient.value = null
+  patientSearch.value = ''
+  patientSuggestions.value = []
+  patientSearchLoading.value = false
+  patientSearchError.value = ''
+  newPatientMode.value = false
   fieldErrors.value = {}
   pageError.value = ''
 }
@@ -356,6 +470,7 @@ function todayInput() {
 .intake-table { min-width: 930px; }
 .intake-table th { white-space: nowrap; }
 .draft-number { color: var(--primary); }
+.patient-code-cell { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; font-weight: 600; }
 .capitalize { text-transform: capitalize; }
 .intake-actions { display: flex; gap: 7px; justify-content: flex-end; align-items: center; white-space: nowrap; }
 .danger-action { color: #dc2626; background: #fff5f5; }
@@ -367,14 +482,14 @@ function todayInput() {
 .intake-pagination { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-top: 1px solid var(--border); color: var(--muted); }
 .intake-pagination > div { display: flex; gap: 8px; }
 .intake-error { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 15px; border: 1px solid #fecaca; border-radius: 12px; color: #991b1b; background: #fff7f7; }
-.intake-dialog-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 18px; overflow-y: auto; background: rgba(15, 23, 42, .58); }
+.intake-dialog-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 18px; overflow-y: auto; background: rgba(15, 23, 42, .58); }
 .intake-dialog { width: min(760px, 100%); max-height: min(820px, calc(100vh - 36px)); display: flex; flex-direction: column; overflow: hidden; border-radius: 20px; box-shadow: 0 24px 70px rgba(15, 23, 42, .28); }
-.intake-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 24px 28px 20px; border-bottom: 1px solid var(--border); }
+.intake-dialog-head { display: flex; flex: 0 0 auto; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 24px 28px 20px; border-bottom: 1px solid var(--border); }
 .intake-dialog-head h2 { margin: 3px 0 5px; color: #172033; font-size: 25px; letter-spacing: -.025em; }
 .intake-dialog-head p { color: var(--muted); font-size: 14px; }
 .dialog-kicker { color: #4f46e5; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .09em; }
 .intake-dialog-head .icon-btn { width: 44px; height: 44px; flex: 0 0 auto; }
-.intake-form { overflow-y: auto; padding: 22px 28px 0; }
+.intake-form { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; overflow-y: auto; padding: 22px 28px 0; }
 .patient-search-block { position: relative; margin-bottom: 21px; }
 .patient-search-block > label, .intake-field label { display: block; margin-bottom: 8px; color: #26344b; font-size: 15px; font-weight: 700; }
 .patient-search-input { display: flex; align-items: center; gap: 11px; height: 54px; padding: 0 15px; border: 1px solid #d8dfeb; border-radius: 12px; color: #67748a; background: #fff; }
@@ -407,7 +522,7 @@ function todayInput() {
 .edit-patient-note { margin: -6px 0 17px; }
 .text-button { color: #4f46e5; font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .form-error { margin: 0 0 16px; }
-.intake-dialog-foot { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 10px; margin: 0 -28px; padding: 15px 28px; border-top: 1px solid var(--border); background: #fff; }
+.intake-dialog-foot { position: sticky; bottom: 0; display: flex; flex: 0 0 auto; justify-content: flex-end; gap: 10px; margin: auto -28px 0; padding: 15px 28px; border-top: 1px solid var(--border); background: #fff; }
 .intake-dialog-foot .btn { min-height: 47px; padding-inline: 18px; font-size: 15px; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

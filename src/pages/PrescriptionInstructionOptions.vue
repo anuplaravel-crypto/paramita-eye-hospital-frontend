@@ -3,7 +3,7 @@
     <header class="page-head">
       <div>
         <h1 class="page-title">Prescription Instruction Options</h1>
-        <p class="page-sub">Manage the options used in prescription dose, frequency, duration, meal timing, instructions, and advice.</p>
+        <p class="page-sub">Manage the options used in prescription dose, frequency, duration, meal timing, instructions, advice, and next visits.</p>
       </div>
       <button class="btn btn-primary" type="button" @click="openDialog()"><Plus :size="17" /> Add Option</button>
     </header>
@@ -135,6 +135,8 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { ClipboardList, Eye, Pencil, Plus, Search, Trash2, X } from '@lucide/vue'
+import Swal from 'sweetalert2'
+import 'sweetalert2/dist/sweetalert2.min.css'
 import api from '../api/axios'
 
 const tabs = [
@@ -144,6 +146,7 @@ const tabs = [
   { type: 'instruction', label: 'Instructions' },
   { type: 'meal_timing', label: 'Meal timing' },
   { type: 'advice', label: 'Advice' },
+  { type: 'next_visit', label: 'Next visit' },
 ]
 const options = ref([])
 const dosages = ref([])
@@ -156,7 +159,7 @@ const dialogOpen = ref(false)
 const dialogMode = ref('create')
 const editingOption = ref(null)
 const fieldErrors = ref({})
-const form = reactive({ dosage_form_id: '', route: '', dose: '', frequency: '', duration: '', instruction: '', meal_timing: '', advice: '', sort_order: 0, is_active: true })
+const form = reactive({ dosage_form_id: '', route: '', dose: '', frequency: '', duration: '', instruction: '', meal_timing: '', advice: '', next_visit: '', sort_order: 0, is_active: true })
 
 const currentTab = computed(() => tabs.find((tab) => tab.type === activeType.value) || tabs[0])
 const activeDosages = computed(() => dosages.value.filter((dosage) => dosage.is_active))
@@ -185,7 +188,7 @@ function selectTab(type) {
   search.value = ''
   dialogOpen.value = false
   fieldErrors.value = {}
-  if (type === 'advice') openDialog()
+  if (type === 'advice' || type === 'next_visit') openDialog()
 }
 
 function optionValueLabel(option) {
@@ -220,7 +223,7 @@ async function loadPageData() {
 function resetForm() {
   Object.assign(form, {
     dosage_form_id: activeDosages.value[0] ? String(activeDosages.value[0].id) : '',
-    route: '', dose: '', frequency: '', duration: '', instruction: '', meal_timing: '', advice: '',
+    route: '', dose: '', frequency: '', duration: '', instruction: '', meal_timing: '', advice: '', next_visit: '',
     sort_order: typeCounts.value[activeType.value] || 0,
     is_active: true,
   })
@@ -267,6 +270,7 @@ async function saveOption() {
       instruction: activeType.value === 'instruction' ? form.instruction : null,
       meal_timing: activeType.value === 'meal_timing' ? form.meal_timing : null,
       advice: activeType.value === 'advice' ? form.advice : null,
+      next_visit: activeType.value === 'next_visit' ? form.next_visit : null,
       sort_order: form.sort_order,
       is_active: form.is_active,
     }
@@ -292,7 +296,20 @@ async function saveOption() {
 }
 
 async function deleteOption(option) {
-  if (!window.confirm('Delete this ' + currentTab.value.label.toLowerCase() + ' option?')) return
+  const result = await Swal.fire({
+    title: 'Delete option?',
+    text: 'Delete "' + optionValueLabel(option) + '" from ' + currentTab.value.label.toLowerCase() + ' options?',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText: 'Delete',
+    cancelButtonText: 'Cancel',
+    confirmButtonColor: '#dc2626',
+    cancelButtonColor: '#64748b',
+    reverseButtons: true,
+    focusCancel: true,
+  })
+  if (!result.isConfirmed) return
+
   try {
     await api.delete('/admin/prescription-instruction-options/' + option.id)
     toast.success(currentTab.value.label + ' option deleted successfully.')

@@ -4,10 +4,7 @@ import { useAuthStore } from '../stores/auth'
 
 const routes = [
   /* Shared login page and API endpoint for all roles. */
-  { path: '/login', name: 'login', component: () => import('../pages/Login.vue'), meta: { expectedRole: null, public: true } },
-  { path: '/admin/login', name: 'admin.login', component: () => import('../pages/Login.vue'), meta: { expectedRole: 'admin', public: true } },
-  { path: '/staff/login', name: 'staff.login', component: () => import('../pages/Login.vue'), meta: { expectedRole: 'staff', public: true } },
-  { path: '/doctor/login', name: 'doctor.login', component: () => import('../pages/Login.vue'), meta: { expectedRole: 'doctor', public: true } },
+  { path: '/login', name: 'login', component: () => import('../pages/Login.vue'), meta: { public: true } },
 
   { path: '/', redirect: '/admin/dashboard' },
 
@@ -27,14 +24,16 @@ const routes = [
       { path: 'roles', name: 'admin.roles', component: () => import('../pages/Roles.vue'), meta: { title: 'Roles & Permissions' } },
       { path: 'investigations', name: 'admin.investigations', component: () => import('../pages/Investigations.vue'), meta: { title: 'Investigations' } },
       { path: 'complaints', name: 'admin.complaints', component: () => import('../pages/Complaints.vue'), meta: { title: 'Complaints' } },
+      { path: 'visual-acuity-options', name: 'admin.visual-acuity-options', component: () => import('../pages/VisualAcuityOptions.vue'), meta: { title: 'Visual Acuity Options' } },
+      { path: 'surgery-advices', name: 'admin.surgery-advices', component: () => import('../pages/SurgeryAdvices.vue'), meta: { title: 'Surgery Advice' } },
       { path: 'dosages', name: 'admin.dosages', component: () => import('../pages/Dosages.vue'), meta: { title: 'Dosages' } },
       { path: 'prescription-instruction-options', name: 'admin.prescription-instruction-options', component: () => import('../pages/PrescriptionInstructionOptions.vue'), meta: { title: 'Prescription Instruction Options' } },
       { path: 'print-header-settings', name: 'admin.print-header-settings', component: () => import('../pages/PrintHeaderSettings.vue'), meta: { title: 'Print Header Settings' } },
       { path: 'medicines', name: 'admin.medicines', component: () => import('../pages/Medicines.vue'), meta: { title: 'Medicines' } },
       { path: 'investigation-receipts', name: 'admin.investigation-receipts', component: () => import('../pages/InvestigationReceipts.vue'), meta: { title: 'Investigation Receipts' } },
       { path: 'reports', name: 'admin.reports', component: () => import('../pages/InvestigationReports.vue'), meta: { title: 'Investigation Reports' } },
-      { path: 'technician-commission-rates', name: 'admin.technician-commission-rates', component: () => import('../pages/TechnicianCommissionRates.vue'), meta: { title: 'Technician Commission Rates' } },
-      { path: 'technician-commissions', name: 'admin.technician-commissions', component: () => import('../pages/TechnicianCommissions.vue'), meta: { title: 'Technician Commissions' } },
+      { path: 'optometrist-commission-rates', name: 'admin.optometrist-commission-rates', component: () => import('../pages/TechnicianCommissionRates.vue'), meta: { title: 'Optometrist Commission Rates' } },
+      { path: 'optometrist-commissions', name: 'admin.optometrist-commissions', component: () => import('../pages/TechnicianCommissions.vue'), meta: { title: 'Optometrist Commissions' } },
     ],
   },
 
@@ -46,6 +45,17 @@ const routes = [
       { path: '', redirect: '/staff/appointments' },
       { path: 'dashboard', redirect: '/staff/appointments' },
       { path: 'appointments', name: 'staff.appointments', component: () => import('../pages/Appointments.vue'), meta: { title: 'Appointments' } },
+    ],
+  },
+
+  {
+    path: '/optometrist',
+    component: () => import('../layouts/AdminLayout.vue'),
+    meta: { roles: ['optometrist'] },
+    children: [
+      { path: '', redirect: '/optometrist/investigation-tasks' },
+      { path: 'investigation-tasks', name: 'optometrist.investigation-tasks', component: () => import('../pages/TechnicianInvestigationTasks.vue'), meta: { title: 'My Investigation Tasks' } },
+      { path: 'commissions', name: 'optometrist.commissions', component: () => import('../pages/TechnicianCommissions.vue'), meta: { title: 'My Commissions' } },
     ],
   },
 
@@ -62,7 +72,16 @@ const routes = [
     ],
   },
 
-  { path: '/dashboard', name: 'role.dashboard', component: () => import('../pages/Placeholder.vue'), meta: { title: 'Dashboard' } },
+  {
+    path: '/dashboard',
+    name: 'role.dashboard',
+    component: () => import('../pages/Placeholder.vue'),
+    meta: { title: 'Dashboard' },
+    beforeEnter: () => {
+      const auth = useAuthStore()
+      return auth.roleKey === 'optometrist' ? auth.homePath : true
+    },
+  },
 
   { path: '/:pathMatch(.*)*', redirect: () => '/login' },
 ]
@@ -79,7 +98,7 @@ router.beforeEach((to) => {
   // Login pages are public.
   if (to.meta.public) {
     // Redirect authenticated users to their own panels.
-    if (auth.isAuthenticated && (!to.meta.expectedRole || to.meta.expectedRole === auth.role)) {
+    if (auth.isAuthenticated) {
       return { path: auth.homePath }
     }
     document.title = 'Login — Paramita Eye Hospital'

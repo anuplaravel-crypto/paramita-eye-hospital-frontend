@@ -23,16 +23,54 @@
 
     <section v-if="loading" class="card detail-empty" role="status">Loading appointment…</section>
     <template v-else-if="appointment">
-      <section class="patient-banner card">
-        <div class="patient-avatar"><UserRound :size="23" /></div>
-        <div class="patient-banner-name"><span>Patient (রোগী)</span><strong>{{ appointment.name }}</strong></div>
-        <div class="patient-banner-detail"><span>Age / Gender (বয়স / লিঙ্গ)</span><strong>{{ appointment.age }} years · <span class="capitalize">{{ appointment.gender }}</span></strong></div>
-        <div class="patient-banner-detail"><span>Phone (ফোন)</span><strong>{{ appointment.phone }}</strong></div>
-        <div class="patient-banner-detail"><span>Visit date (ভিজিটের তারিখ)</span><strong>{{ formatDate(appointment.date) }}</strong></div>
-        <div class="patient-serial"><span>Serial (সিরিয়াল)</span><strong>{{ appointment.serial_number }}</strong></div>
-      </section>
+      <div class="visit-sticky-block" :class="{ 'visit-sticky-block-static': isInvestigationPage }">
+      <div class="visit-context-row" :class="{ 'visit-context-row-investigation': isInvestigationPage }">
+        <section class="patient-banner card">
+          <div class="patient-avatar"><UserRound :size="23" /></div>
+          <div class="patient-banner-name"><span>Patient (রোগী)</span><strong>{{ appointment.name }}</strong><small v-if="appointment.patient_code" class="patient-code-label">Patient ID · {{ appointment.patient_code }}</small></div>
+          <div class="patient-banner-detail"><span>Age / Gender (বয়স / লিঙ্গ)</span><strong>{{ appointment.age }} years · <span class="capitalize">{{ appointment.gender }}</span></strong></div>
+          <div class="patient-banner-detail"><span>Phone (ফোন)</span><strong>{{ appointment.phone }}</strong></div>
+          <div class="patient-banner-detail"><span>Visit date (ভিজিটের তারিখ)</span><strong>{{ formatDate(appointment.date) }}</strong></div>
+          <div class="patient-serial"><span>Serial (সিরিয়াল)</span><strong>{{ appointment.serial_number }}</strong></div>
+        </section>
 
-      <div class="mock-data-note"><FileText :size="17" /><span><strong>Clinical record</strong> — save each section to store it in the patient record.</span></div>
+        <section v-if="!isInvestigationPage" class="card patient-history-card" :class="{ 'is-open': patientHistoryOpen }">
+          <header class="patient-history-header">
+            <div><h2>Previous visit history</h2><span>{{ previousVisits.length }} linked visit{{ previousVisits.length === 1 ? '' : 's' }}</span></div>
+            <button class="btn btn-outline btn-sm" type="button" :aria-expanded="patientHistoryOpen" @click="patientHistoryOpen = !patientHistoryOpen">
+              {{ patientHistoryOpen ? 'Hide history' : 'View history' }} <ChevronDown :size="15" :class="{ 'history-chevron-open': patientHistoryOpen }" />
+            </button>
+          </header>
+          <div v-if="patientHistoryOpen" class="patient-history-content">
+            <p v-if="!previousVisits.length" class="patient-history-empty">No previous visit history is linked to this patient.</p>
+            <article v-for="visit in previousVisits" :key="visit.serial_number" class="patient-history-visit">
+              <header>
+                <button class="patient-history-visit-toggle" type="button" :aria-expanded="isPreviousVisitExpanded(visit.serial_number)" @click="togglePreviousVisit(visit.serial_number)">
+                  <strong>Visit #{{ visit.serial_number }}</strong><ChevronDown :size="15" :class="{ 'history-chevron-open': isPreviousVisitExpanded(visit.serial_number) }" />
+                </button>
+                <time>{{ formatDate(visit.date) }}</time>
+              </header>
+              <div v-if="isPreviousVisitExpanded(visit.serial_number)" class="patient-history-visit-details">
+                <p v-if="!hasPreviousVisitDetails(visit)" class="patient-history-empty-visit">No clinical details were saved for this visit.</p>
+                <template v-else>
+                  <p v-if="visit.consultation.chief_complaint"><strong>Chief complaint:</strong> {{ visit.consultation.chief_complaint }}</p>
+                  <p v-if="visit.consultation.affected_eye || visit.consultation.visual_acuity"><strong>Eye / visual acuity:</strong> {{ [visit.consultation.affected_eye, visit.consultation.visual_acuity].filter(Boolean).join(' · ') }}</p>
+                  <p v-if="visit.consultation.operation_procedure || visit.consultation.operation_eye_side || visit.consultation.operation_anesthesia"><strong>Surgery advice:</strong> {{ [visit.consultation.operation_procedure, visit.consultation.operation_eye_side, visit.consultation.operation_anesthesia].filter(Boolean).join(' · ') }}</p>
+                  <p v-if="visit.consultation.examination_findings"><strong>Examination:</strong> {{ visit.consultation.examination_findings }}</p>
+                  <p v-if="visit.consultation.assessment"><strong>Assessment:</strong> {{ visit.consultation.assessment }}</p>
+                  <p v-if="visit.consultation.notes"><strong>Notes:</strong> {{ visit.consultation.notes }}</p>
+                  <p v-if="visit.consultation.follow_up_plan || visit.consultation.follow_up_note"><strong>Follow-up:</strong> {{ [visit.consultation.follow_up_plan, visit.consultation.follow_up_note].filter(Boolean).join(' · ') }}</p>
+                  <div v-for="prescription in (visit.consultation.prescriptions || [])" :key="prescription.stage" class="patient-history-prescription">
+                    <strong>Prescription{{ prescription.stage ? ` · ${prescription.stage}` : '' }}</strong>
+                    <ul><li v-for="(item, index) in prescription.items" :key="`${item.medicine_name}-${index}`"><strong>{{ item.medicine_name }}</strong><span>{{ [item.strength, item.dose, item.frequency, item.duration, item.eye_side, item.instructions].filter(Boolean).join(' · ') }}</span></li></ul>
+                  </div>
+                </template>
+              </div>
+            </article>
+          </div>
+        </section>
+      </div>
+
       <div v-if="catalogError" class="appointment-error" role="alert"><span>{{ catalogError }}</span><button class="btn btn-outline btn-sm" type="button" @click="loadClinicalCatalogs">Retry catalog</button></div>
 
       <nav class="consultation-tabs" aria-label="Doctor visit pages">
@@ -41,9 +79,11 @@
         <button v-if="!isInvestigationPage" class="visit-page-link visit-tab-button" :class="{ active: activeClinicalTab === 'prescription' }" type="button" role="tab" :aria-selected="activeClinicalTab === 'prescription'" @click="openPrescriptionTab"><Pill :size="17" /> Prescription</button>
         <RouterLink class="visit-page-link" :class="{ active: isInvestigationPage }" :to="{ name: 'doctor.appointment.investigations', params: { serialNumber: route.params.serialNumber } }"><FlaskConical :size="17" /> Investigation & follow-up</RouterLink>
       </nav>
+      </div>
 
-      <template v-if="!isInvestigationPage">
-      <section v-if="activeClinicalTab === 'consultation'" class="workspace-grid">
+      <section v-if="!isInvestigationPage" class="workspace-grid clinical-tab-workspace">
+        <div class="clinical-main-column">
+      <template v-if="activeClinicalTab === 'consultation'">
         <div class="card workspace-card">
           <div class="section-heading">
             <div class="section-icon blue"><Stethoscope :size="18" /></div>
@@ -53,7 +93,10 @@
             <div class="field full complaint-picker">
               <label>Select Complaint</label>
               <div id="complaint-picker-menu" class="complaint-picker-menu">
-                <input v-model="complaintSearch" class="complaint-picker-search" type="search" placeholder="Search complaints..." aria-label="Search complaints" />
+                <div class="complaint-picker-search-row">
+                  <input v-model="complaintSearch" class="complaint-picker-search" type="search" placeholder="Search complaints..." aria-label="Search complaints" />
+                  <button class="icon-btn complaint-add-button" type="button" aria-label="Add complaint" title="Add complaint" @click="openComplaintCreateModal"><Plus :size="17" /></button>
+                </div>
                 <div class="complaint-picker-list">
                   <label v-for="complaint in filteredComplaintOptions" :key="complaint.id" class="complaint-picker-option">
                     <input type="checkbox" :checked="selectedComplaintIds.includes(Number(complaint.id))" @change="toggleComplaint(complaint, $event.target.checked)" />
@@ -66,44 +109,66 @@
                 <span v-for="complaint in selectedComplaints" :key="complaint.id" class="selected-complaint-chip">{{ complaint.name }}<button type="button" :aria-label="'Remove ' + complaint.name" @click="toggleComplaint(complaint, false)"><X :size="13" /></button></span>
               </div>
             </div>
-            <label class="field full"><span>Chief complaint (প্রধান অভিযোগ) <b>*</b></span><textarea v-model="chiefComplaintText" rows="3" placeholder="What problem brought the patient in today?"></textarea></label>
-            <div class="clinical-vision-row">
-              <label class="field"><span>Affected eye (আক্রান্ত চোখ)</span><select v-model="notes.eye"><option value="Both">Both eyes</option><option value="Right">Right eye</option><option value="Left">Left eye</option><option value="Not specified">Not specified</option></select></label>
-              <label class="field">
-                <span>Right eye (R / OD)</span>
-                <select v-model="visualAcuity.right">
-                  <option value="">Not recorded</option><option value="6/3">6/3</option><option value="6/4">6/4</option><option value="6/5">6/5</option><option value="6/6">6/6</option><option value="6/9">6/9</option><option value="6/12">6/12</option><option value="6/18">6/18</option><option value="6/24">6/24</option><option value="6/36">6/36</option><option value="6/60">6/60</option><option value="6/120">6/120</option><option value="CF">CF (count fingers)</option><option value="HM">HM (hand motion)</option><option value="LP">LP (light perception)</option><option value="NLP">NLP (no light perception)</option><option value="custom">Custom notation</option>
-                </select>
-                <input v-if="visualAcuity.right === 'custom'" v-model="visualAcuity.rightCustom" aria-label="Custom right eye visual acuity" placeholder="e.g. CF at 1 m or logMAR" />
-              </label>
-              <label class="field">
-                <span>Left eye (L / OS)</span>
-                <select v-model="visualAcuity.left">
-                  <option value="">Not recorded</option><option value="6/3">6/3</option><option value="6/4">6/4</option><option value="6/5">6/5</option><option value="6/6">6/6</option><option value="6/9">6/9</option><option value="6/12">6/12</option><option value="6/18">6/18</option><option value="6/24">6/24</option><option value="6/36">6/36</option><option value="6/60">6/60</option><option value="6/120">6/120</option><option value="CF">CF (count fingers)</option><option value="HM">HM (hand motion)</option><option value="LP">LP (light perception)</option><option value="NLP">NLP (no light perception)</option><option value="custom">Custom notation</option>
-                </select>
-                <input v-if="visualAcuity.left === 'custom'" v-model="visualAcuity.leftCustom" aria-label="Custom left eye visual acuity" placeholder="e.g. CF at 1 m or logMAR" />
-              </label>
+            <div class="clinical-summary-card full">
+              <label class="field"><span>Chief complaint (প্রধান অভিযোগ) <b>*</b></span><textarea v-model="chiefComplaintText" rows="3" placeholder="What problem brought the patient in today?"></textarea></label>
+              <div class="clinical-summary-eye-fields">
+                <label class="field"><span>Affected eye (আক্রান্ত চোখ)</span><select v-model="notes.eye"><option value="Both">Both eyes</option><option value="Right">Right eye</option><option value="Left">Left eye</option><option value="Not specified">Not specified</option></select></label>
+                <div class="field">
+                  <div class="acuity-field-heading">
+                    <label for="right-visual-acuity">Right eye (R / OD)</label>
+                    <button class="icon-btn acuity-add-button" type="button" aria-label="Add right eye visual acuity option" title="Add right eye option" @click="openAcuityOptionModal('right_eye')"><Plus :size="17" /></button>
+                  </div>
+                  <select id="right-visual-acuity" v-model="visualAcuity.right" class="input">
+                    <option value="">Not recorded</option>
+                    <option v-if="visualAcuity.right && !rightVisualAcuityOptions.some((option) => option.value === visualAcuity.right)" :value="visualAcuity.right">{{ visualAcuity.right }}</option>
+                    <option v-for="option in rightVisualAcuityOptions" :key="option.id" :value="option.value">{{ option.label }}</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <div class="acuity-field-heading">
+                    <label for="left-visual-acuity">Left eye (L / OS)</label>
+                    <button class="icon-btn acuity-add-button" type="button" aria-label="Add left eye visual acuity option" title="Add left eye option" @click="openAcuityOptionModal('left_eye')"><Plus :size="17" /></button>
+                  </div>
+                  <select id="left-visual-acuity" v-model="visualAcuity.left" class="input">
+                    <option value="">Not recorded</option>
+                    <option v-if="visualAcuity.left && !leftVisualAcuityOptions.some((option) => option.value === visualAcuity.left)" :value="visualAcuity.left">{{ visualAcuity.left }}</option>
+                    <option v-for="option in leftVisualAcuityOptions" :key="option.id" :value="option.value">{{ option.label }}</option>
+                  </select>
+                </div>
+              </div>
             </div>
-            <label class="field full visual-acuity-note"><span>Correction / extra note</span><input v-model="visualAcuity.additional" placeholder="Optional: with glasses, without correction, pinhole, etc." /></label>
-            <label class="field full"><span>Examination findings (পরীক্ষার পর্যবেক্ষণ)</span><textarea v-model="notes.examination" rows="4" placeholder="Enter relevant eye examination findings"></textarea></label>
-            <label class="field full"><span>Assessment / diagnosis (মূল্যায়ন / রোগ নির্ণয়)</span><textarea v-model="notes.assessment" rows="3" placeholder="Doctor assessment or diagnosis"></textarea></label>
-            <label class="field full"><span>Additional notes (অতিরিক্ত নোট)</span><textarea v-model="notes.plan" rows="2" placeholder="Follow-up advice or other clinical notes"></textarea></label>
-          </div>
-        </div>
-
-        <aside class="side-column">
-          <div class="card side-card">
-            <div class="side-title"><HeartPulse :size="17" /><h2>Visit progress (ভিজিটের অগ্রগতি)</h2></div>
-            <ol class="progress-list">
-              <li class="current"><span>1</span><div><strong>Consultation (পরামর্শ)</strong><small>Symptoms and examination (লক্ষণ ও পরীক্ষা)</small></div></li>
-              <li><span>2</span><div><strong>Prescription</strong><small>Medicine instructions</small></div></li>
-              <li><span>3</span><div><strong>Investigation</strong><small>Tests and per-test discount</small></div></li>
-              <li><span>4</span><div><strong>Review</strong><small>Reports and next treatment</small></div></li>
-            </ol>
+            <div class="clinical-pair-card clinical-diagnosis-pair full">
+              <label class="field"><span>Examination findings (পরীক্ষার পর্যবেক্ষণ)</span><textarea v-model="notes.examination" rows="5" placeholder="Enter relevant eye examination findings"></textarea></label>
+              <label class="field"><span>Assessment / diagnosis (মূল্যায়ন / রোগ নির্ণয়)</span><textarea v-model="notes.assessment" rows="5" placeholder="Doctor assessment or diagnosis"></textarea></label>
+            </div>
+            <div class="clinical-pair-card clinical-advice-pair full">
+              <div class="field advice-picker">
+                <span>Select advice</span>
+                <div class="advice-checkbox-list">
+                  <label v-for="option in adviceOptions" :key="option.id" class="advice-picker-option">
+                    <input type="checkbox" :checked="isAdviceSelected(option)" @change="toggleAdvice(option, $event.target.checked)" />
+                    <span>{{ option.advice }}</span>
+                  </label>
+                  <p v-if="!adviceOptions.length" class="advice-picker-empty">No active advice options are available.</p>
+                </div>
+              </div>
+              <div class="field advice-picker">
+                <span>Next Visit</span>
+                <div class="advice-checkbox-list next-visit-checkbox-list">
+                  <label v-for="option in nextVisitOptions" :key="option.id" class="advice-picker-option">
+                    <input type="radio" name="next-visit-advice" :checked="isAdviceSelected(option, nextVisitAdvice, 'next_visit')" @change="toggleAdvice(option, true, 'next_visit')" />
+                    <span>{{ option.next_visit }}</span>
+                  </label>
+                  <p v-if="!nextVisitOptions.length" class="advice-picker-empty">No active next-visit options are available.</p>
+                </div>
+              </div>
+            </div>
+            <label class="field full"><span>Additional notes (অতিরিক্ত নোট)</span><textarea v-model="notes.plan" rows="4" placeholder="Follow-up advice or other clinical notes"></textarea></label>
           </div>
           <div class="info-note"><FileText :size="17" /><p>Patient details were entered by the assistant (সহকারী রোগীর তথ্য দিয়েছেন)। Check them before saving clinical notes (নোট সংরক্ষণের আগে তথ্য যাচাই করুন)।</p></div>
-        </aside>
-      </section>
+        </div>
+
+      </template>
 
       <section v-else class="card workspace-card">
         <div class="section-heading prescription-heading">
@@ -167,9 +232,37 @@
           </article>
         </div>
         <button class="btn btn-outline add-medicine" type="button" @click="addMedicine"><Plus :size="16" /> Add another medicine</button>
-        <div class="form-grid followup-field"><label class="field full"><span>Prescription advice</span><textarea v-model="prescriptionAdvice" rows="3" placeholder="General advice for the patient"></textarea></label></div>
       </section>
-      </template>
+        </div>
+        <aside class="side-column clinical-review-column">
+          <div class="card side-card report-list-card">
+            <div class="side-title"><FileCheck2 :size="17" /><h2>Investigation reports</h2><span class="report-count">{{ appointment?.consultation?.investigation_reports?.length || 0 }}</span></div>
+            <div v-if="appointment?.consultation?.investigation_reports?.length" class="submitted-report-list">
+              <article v-for="report in appointment.consultation.investigation_reports" :key="report.id" class="submitted-report-item">
+                <div><strong>{{ report.investigation_name || 'Investigation' }}</strong><span>Submitted {{ formatDateTime(report.submitted_at) }}</span><small v-if="report.review" class="review-status">{{ reviewDecisionLabel(report.review.decision) }}</small></div>
+                <button class="btn btn-outline btn-sm" type="button" @click="openInvestigationReport(report)"><Eye :size="14" /> View report</button>
+              </article>
+            </div>
+            <p v-else class="report-empty">Submitted technician reports for this visit will appear here.</p>
+          </div>
+          <div class="card side-card followup-card">
+            <div class="side-title"><Activity :size="17" /><h2>After report review</h2></div>
+            <p v-if="activeReviewReport"><strong>{{ activeReviewReport.investigation_name || 'Investigation report' }}</strong> · choose the doctor’s decision for this report.</p>
+            <p v-else>Select View report to choose a submitted report before recording a decision.</p>
+            <label class="choice-card"><input v-model="reviewForm.decision" type="radio" value="none" :disabled="!activeReviewReport || savingReview" /><span><strong>No further treatment decision</strong><small>No additional treatment is recommended now.</small></span></label>
+            <label class="choice-card"><input v-model="reviewForm.decision" type="radio" value="additional_prescription" :disabled="!activeReviewReport || savingReview" /><span><strong>Additional prescription</strong><small>Add medicine after reviewing this report.</small></span></label>
+            <label class="choice-card"><input v-model="reviewForm.decision" type="radio" value="operation" :disabled="!activeReviewReport || savingReview" /><span><strong>Operation recommendation</strong><small>Record procedure, eye side, and anesthesia.</small></span></label>
+            <template v-if="reviewForm.decision === 'operation'">
+              <label class="field followup-notes"><span>Recommended procedure <b class="required-mark">*</b></span><select v-model="reviewForm.operation_procedure" :disabled="savingReview" :aria-invalid="Boolean(reviewValidationErrors.operation_procedure)" :aria-describedby="reviewValidationErrors.operation_procedure ? 'review-operation-procedure-error' : undefined"><option value="">Select surgery advice</option><option v-if="reviewForm.operation_procedure && !surgeryOptions.some((option) => option.value === reviewForm.operation_procedure)" :value="reviewForm.operation_procedure">{{ reviewForm.operation_procedure }} (current)</option><option v-for="option in surgeryOptions" :key="option.id" :value="option.value">{{ option.value }}</option></select><small v-if="reviewValidationErrors.operation_procedure" id="review-operation-procedure-error" class="field-error">{{ reviewValidationErrors.operation_procedure }}</small></label>
+              <label class="field followup-notes"><span>Operation eye <b class="required-mark">*</b></span><select v-model="reviewForm.operation_eye_side" :disabled="savingReview" :aria-invalid="Boolean(reviewValidationErrors.operation_eye_side)" :aria-describedby="reviewValidationErrors.operation_eye_side ? 'review-operation-eye-error' : undefined"><option value="">Select eye</option><option v-for="option in surgeryEyeSideOptions" :key="option.id" :value="option.value">{{ eyeSideLabel(option.value) }}</option></select><small v-if="reviewValidationErrors.operation_eye_side" id="review-operation-eye-error" class="field-error">{{ reviewValidationErrors.operation_eye_side }}</small></label>
+              <label class="field followup-notes"><span>Anesthesia</span><select v-model="reviewForm.operation_anesthesia" :disabled="savingReview"><option value="">Not specified</option><option v-for="option in anesthesiaOptions" :key="option.id" :value="option.value">{{ option.value }}</option></select></label>
+            </template>
+            <label class="field followup-notes"><span>Follow-up note</span><textarea v-model="reviewForm.follow_up_note" rows="3" maxlength="10000" placeholder="Optional note for report review" :disabled="!activeReviewReport || savingReview"></textarea></label>
+            <p v-if="reviewSaveError" class="field-error" role="alert">{{ reviewSaveError }}</p>
+            <div class="review-actions"><button class="btn btn-primary" type="button" :disabled="!activeReviewReport || !reviewForm.decision || savingReview" @click="saveInvestigationReview"><LoaderCircle v-if="savingReview" :size="15" class="spin" /><Save v-else :size="15" /> {{ savingReview ? 'Saving…' : 'Save decision' }}</button><button v-if="activeReviewReport?.review?.decision === 'additional_prescription'" class="btn btn-outline" type="button" @click="openFollowUpPrescription"><Pill :size="15" /> Open follow-up prescription</button></div>
+          </div>
+        </aside>
+      </section>
 
       <template v-else>
       <section class="workspace-grid">
@@ -207,17 +300,31 @@
           <div class="order-total-row"><span>Amount due at cash counter</span><strong>{{ formatAmount(investigationPayableTotal) }} BDT</strong></div>
         </div>
         <aside class="side-column">
+          <div class="card side-card report-list-card">
+            <div class="side-title"><FileCheck2 :size="17" /><h2>Investigation reports</h2><span class="report-count">{{ appointment?.consultation?.investigation_reports?.length || 0 }}</span></div>
+            <div v-if="appointment?.consultation?.investigation_reports?.length" class="submitted-report-list">
+              <article v-for="report in appointment.consultation.investigation_reports" :key="report.id" class="submitted-report-item">
+                <div><strong>{{ report.investigation_name || 'Investigation' }}</strong><span>Submitted {{ formatDateTime(report.submitted_at) }}</span><small v-if="report.review" class="review-status">{{ reviewDecisionLabel(report.review.decision) }}</small></div>
+                <button class="btn btn-outline btn-sm" type="button" @click="openInvestigationReport(report)"><Eye :size="14" /> View report</button>
+              </article>
+            </div>
+            <p v-else class="report-empty">Submitted technician reports for this visit will appear here.</p>
+          </div>
           <div class="card side-card followup-card">
             <div class="side-title"><Activity :size="17" /><h2>After report review</h2></div>
-            <p>Once tests are completed, reopen this visit and record the next treatment decision.</p>
-            <label class="choice-card"><input v-model="followupPlan" type="radio" value="none" /><span><strong>No further treatment decision</strong><small>Choose a follow-up plan later</small></span></label>
-            <label class="choice-card"><input v-model="followupPlan" type="radio" value="additional_prescription" /><span><strong>Additional prescription</strong><small>Add medicine after reviewing the report</small></span></label>
-            <label class="choice-card"><input v-model="followupPlan" type="radio" value="operation" /><span><strong>Operation recommendation</strong><small>Record procedure and eye side</small></span></label>
-            <template v-if="followupPlan === 'operation'">
-              <label class="field followup-notes"><span>Recommended procedure</span><input v-model="operationProcedure" placeholder="Enter the recommended operation" /></label>
-              <label class="field followup-notes"><span>Operation eye</span><select v-model="operationEyeSide"><option value="">Select eye</option><option>Both eyes</option><option>Right eye</option><option>Left eye</option></select></label>
+            <p v-if="activeReviewReport"><strong>{{ activeReviewReport.investigation_name || 'Investigation report' }}</strong> · choose the doctor’s decision for this report.</p>
+            <p v-else>Select View report to choose a submitted report before recording a decision.</p>
+            <label class="choice-card"><input v-model="reviewForm.decision" type="radio" value="none" :disabled="!activeReviewReport || savingReview" /><span><strong>No further treatment decision</strong><small>No additional treatment is recommended now.</small></span></label>
+            <label class="choice-card"><input v-model="reviewForm.decision" type="radio" value="additional_prescription" :disabled="!activeReviewReport || savingReview" /><span><strong>Additional prescription</strong><small>Add medicine after reviewing this report.</small></span></label>
+            <label class="choice-card"><input v-model="reviewForm.decision" type="radio" value="operation" :disabled="!activeReviewReport || savingReview" /><span><strong>Operation recommendation</strong><small>Record procedure, eye side, and anesthesia.</small></span></label>
+            <template v-if="reviewForm.decision === 'operation'">
+              <label class="field followup-notes"><span>Recommended procedure <b class="required-mark">*</b></span><select v-model="reviewForm.operation_procedure" :disabled="savingReview" :aria-invalid="Boolean(reviewValidationErrors.operation_procedure)" :aria-describedby="reviewValidationErrors.operation_procedure ? 'review-operation-procedure-error' : undefined"><option value="">Select surgery advice</option><option v-if="reviewForm.operation_procedure && !surgeryOptions.some((option) => option.value === reviewForm.operation_procedure)" :value="reviewForm.operation_procedure">{{ reviewForm.operation_procedure }} (current)</option><option v-for="option in surgeryOptions" :key="option.id" :value="option.value">{{ option.value }}</option></select><small v-if="reviewValidationErrors.operation_procedure" id="review-operation-procedure-error" class="field-error">{{ reviewValidationErrors.operation_procedure }}</small></label>
+              <label class="field followup-notes"><span>Operation eye <b class="required-mark">*</b></span><select v-model="reviewForm.operation_eye_side" :disabled="savingReview" :aria-invalid="Boolean(reviewValidationErrors.operation_eye_side)" :aria-describedby="reviewValidationErrors.operation_eye_side ? 'review-operation-eye-error' : undefined"><option value="">Select eye</option><option v-for="option in surgeryEyeSideOptions" :key="option.id" :value="option.value">{{ eyeSideLabel(option.value) }}</option></select><small v-if="reviewValidationErrors.operation_eye_side" id="review-operation-eye-error" class="field-error">{{ reviewValidationErrors.operation_eye_side }}</small></label>
+              <label class="field followup-notes"><span>Anesthesia</span><select v-model="reviewForm.operation_anesthesia" :disabled="savingReview"><option value="">Not specified</option><option v-for="option in anesthesiaOptions" :key="option.id" :value="option.value">{{ option.value }}</option></select></label>
             </template>
-            <label class="field followup-notes"><span>Follow-up note</span><textarea v-model="followupNote" rows="3" placeholder="Optional note for report review"></textarea></label>
+            <label class="field followup-notes"><span>Follow-up note</span><textarea v-model="reviewForm.follow_up_note" rows="3" maxlength="10000" placeholder="Optional note for report review" :disabled="!activeReviewReport || savingReview"></textarea></label>
+            <p v-if="reviewSaveError" class="field-error" role="alert">{{ reviewSaveError }}</p>
+            <div class="review-actions"><button class="btn btn-primary" type="button" :disabled="!activeReviewReport || !reviewForm.decision || savingReview" @click="saveInvestigationReview"><LoaderCircle v-if="savingReview" :size="15" class="spin" /><Save v-else :size="15" /> {{ savingReview ? 'Saving…' : 'Save decision' }}</button><button v-if="activeReviewReport?.review?.decision === 'additional_prescription'" class="btn btn-outline" type="button" @click="openFollowUpPrescription"><Pill :size="15" /> Open follow-up prescription</button></div>
           </div>
         </aside>
       </section>
@@ -338,32 +445,39 @@
               <div class="print-detail-grid">
                 <div class="print-detail wide"><span>Chief complaint (প্রধান অভিযোগ)</span><p class="chief-complaint-print">{{ chiefComplaintText || '—' }}</p></div>
                 <div class="print-detail"><span>Affected eye (আক্রান্ত চোখ)</span><p>{{ notes.eye === 'Both' ? 'Both eyes' : notes.eye }}</p></div>
-                <div class="print-detail"><span>Visual acuity (দৃষ্টিশক্তি)</span><p>{{ visualAcuityText || '—' }}</p></div>
-                <div class="print-detail wide"><span>Examination findings (পরীক্ষার পর্যবেক্ষণ)</span><p>{{ notes.examination || '—' }}</p></div>
-                <div class="print-detail wide"><span>Assessment / diagnosis (মূল্যায়ন / রোগ নির্ণয়)</span><p>{{ notes.assessment || '—' }}</p></div>
-                <div class="print-detail wide"><span>Additional notes (অতিরিক্ত নোট)</span><p>{{ notes.plan || '—' }}</p></div>
+                <div class="print-detail"><span>Visual acuity (দৃষ্টিশক্তি)</span><p>{{ visualAcuityReadingText || '—' }}</p></div>
+                <div v-if="hasPrintableValue(visualAcuity.additional)" class="print-detail wide"><span>Correction / extra note</span><p>{{ visualAcuity.additional.trim() }}</p></div>
+                <div v-if="hasPrintableValue(notes.examination)" class="print-detail"><span>Examination findings (পরীক্ষার পর্যবেক্ষণ)</span><p>{{ notes.examination.trim() }}</p></div>
+                <div v-if="hasPrintableValue(notes.assessment)" class="print-detail"><span>Assessment / diagnosis (মূল্যায়ন / রোগ নির্ণয়)</span><p>{{ notes.assessment.trim() }}</p></div>
               </div>
             </section>
 
             <section class="print-section">
               <h3>Prescription <small>{{ prescriptionStage === 'follow_up' ? 'After report review' : 'Initial' }}</small></h3>
               <table class="print-table">
-                <thead><tr><th>#</th><th>Medicine</th><th>Strength</th><th>মাত্রা / চোখ</th><th>ব্যবহারের সময়</th><th>মেয়াদ</th><th>খাবারের সময়</th></tr></thead>
+                <thead><tr><th>#</th><th>Medicine</th><th>মাত্রা / চোখ</th><th>ব্যবহারের সময়</th><th>মেয়াদ</th><th>খাবারের সময়</th></tr></thead>
                 <tbody>
                   <template v-for="(row, index) in medicines" :key="row.key">
                     <tr>
-                      <td>{{ index + 1 }}</td><td>{{ medicineName(row.medicine_id) || '—' }}</td><td>{{ row.strength || '—' }}</td>
+                      <td>{{ index + 1 }}</td><td>{{ medicineName(row.medicine_id) || '—' }}</td>
                       <td>{{ formatBanglaDose(row.dose) || '—' }}<br /><small>{{ [formatBanglaRoute(row.route), formatBanglaEyeSide(row.eye_side)].filter(Boolean).join(' · ') || '—' }}</small></td>
                       <td>{{ formatBanglaFrequency(row.frequency) || '—' }}</td><td>{{ formatBanglaDuration(row.duration) || '—' }}</td><td>{{ formatBanglaMealTiming(row.meal_timing) || '—' }}</td>
                     </tr>
                     <tr v-if="row.instructions" class="print-instruction-row">
-                      <td colspan="7"><strong>নির্দেশনা:</strong> {{ formatBanglaInstruction(row.instructions) }}</td>
+                      <td colspan="6"><strong>নির্দেশনা:</strong> {{ formatBanglaInstruction(row.instructions) }}</td>
                     </tr>
                   </template>
-                  <tr v-if="!medicines.length"><td colspan="7">No medicines listed.</td></tr>
+                  <tr v-if="!medicines.length"><td colspan="6">No medicines listed.</td></tr>
                 </tbody>
               </table>
-              <div class="print-detail print-advice"><span>Advice</span><p>{{ prescriptionAdvice || '—' }}</p></div>
+            </section>
+
+            <section v-if="prescriptionAdvice || nextVisitAdvice || hasPrintableValue(notes.plan)" class="print-section">
+              <div class="print-detail-grid">
+                <div v-if="prescriptionAdvice" class="print-detail"><span>Advice</span><p>{{ prescriptionAdvice }}</p></div>
+                <div v-if="nextVisitAdvice" class="print-detail"><span>Next Visit</span><p>{{ nextVisitAdvice }}</p></div>
+                <div v-if="hasPrintableValue(notes.plan)" class="print-detail wide"><span>Additional notes (অতিরিক্ত নোট)</span><p>{{ notes.plan.trim() }}</p></div>
+              </div>
             </section>
 
             <footer class="print-document-footer">
@@ -408,18 +522,113 @@
       </div>
     </div>
   </Teleport>
+
+  <Teleport to="body">
+    <div v-if="selectedInvestigationReport" class="investigation-report-backdrop" @click.self="selectedInvestigationReport = null">
+      <section class="investigation-report-dialog card" role="dialog" aria-modal="true" aria-labelledby="investigation-report-title">
+        <header class="investigation-report-header">
+          <div><h2 id="investigation-report-title">{{ selectedInvestigationReport.investigation_name || 'Investigation report' }}</h2><p>Submitted by {{ selectedInvestigationReport.technician_name || 'Technician' }} · {{ formatDateTime(selectedInvestigationReport.submitted_at) }}</p></div>
+          <button class="icon-btn" type="button" aria-label="Close report" @click="selectedInvestigationReport = null"><X :size="18" /></button>
+        </header>
+        <div class="investigation-report-body">
+          <section><h3>Findings</h3><p>{{ selectedInvestigationReport.findings || 'No findings entered.' }}</p></section>
+          <section><h3>Impression</h3><p>{{ selectedInvestigationReport.impression || 'No impression entered.' }}</p></section>
+          <p v-if="selectedInvestigationReport.performed_at" class="report-performed-at">Investigation performed: {{ formatDateTime(selectedInvestigationReport.performed_at) }}</p>
+        </div>
+        <footer class="investigation-report-footer"><button class="btn btn-outline" type="button" @click="selectedInvestigationReport = null">Close</button></footer>
+      </section>
+    </div>
+  </Teleport>
+
+  <Teleport to="body">
+    <div v-if="acuityOptionEyeSide" class="acuity-option-backdrop" @click.self="closeAcuityOptionModal">
+      <section class="acuity-option-dialog card" role="dialog" aria-modal="true" aria-labelledby="acuity-option-dialog-title">
+        <header class="acuity-option-dialog-head">
+          <div><h2 id="acuity-option-dialog-title">Create Visual Acuity Option</h2><p>Add a value to the selected eye dropdown.</p></div>
+          <button class="icon-btn" type="button" aria-label="Close dialog" :disabled="acuityOptionSaving" @click="closeAcuityOptionModal"><X :size="18" /></button>
+        </header>
+        <form @submit.prevent="createAcuityOption">
+          <div class="acuity-option-dialog-body">
+            <div class="field">
+              <label for="acuity-option-eye-side">Select Eye <span class="required">*</span></label>
+              <select id="acuity-option-eye-side" v-model="acuityOptionEyeSide" class="input" required :disabled="acuityOptionSaving">
+                <option value="left_eye">Left Eye</option>
+                <option value="right_eye">Right Eye</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="acuity-option-value">Value <span class="required">*</span></label>
+              <input id="acuity-option-value" v-model.trim="acuityOptionValue" class="input" :class="{ 'input-invalid': acuityOptionFieldError }" type="text" maxlength="30" required :disabled="acuityOptionSaving" :aria-invalid="Boolean(acuityOptionFieldError)" :aria-describedby="acuityOptionFieldError ? 'acuity-option-value-error' : undefined" />
+              <small v-if="acuityOptionFieldError" id="acuity-option-value-error" class="field-error" role="alert">{{ acuityOptionFieldError }}</small>
+              <small v-else-if="acuityOptionError" class="field-error" role="alert">{{ acuityOptionError }}</small>
+            </div>
+          </div>
+          <footer class="acuity-option-dialog-actions">
+            <button class="btn btn-outline" type="button" :disabled="acuityOptionSaving" @click="closeAcuityOptionModal">Cancel</button>
+            <button class="btn btn-primary" type="submit" :disabled="acuityOptionSaving">{{ acuityOptionSaving ? 'Saving...' : 'Create Option' }}</button>
+          </footer>
+        </form>
+      </section>
+    </div>
+  </Teleport>
+
+  <Teleport to="body">
+    <div v-if="complaintCreateOpen" class="complaint-create-backdrop" @click.self="closeComplaintCreateModal">
+      <section class="complaint-create-dialog card" role="dialog" aria-modal="true" aria-labelledby="complaint-create-title">
+        <header class="complaint-create-header">
+          <div><h2 id="complaint-create-title">Create Complaint</h2><p>Add a complaint option to the consultation catalog.</p></div>
+          <button class="icon-btn" type="button" aria-label="Close dialog" :disabled="complaintCreateSaving" @click="closeComplaintCreateModal"><X :size="18" /></button>
+        </header>
+        <form @submit.prevent="createComplaint">
+          <div class="complaint-create-body">
+            <div class="field">
+              <label for="doctor-complaint-name">Complaint name <span class="required">*</span></label>
+              <input id="doctor-complaint-name" v-model.trim="complaintCreateForm.name" class="input" :class="{ 'input-invalid': complaintCreateErrors.name }" type="text" maxlength="255" required :disabled="complaintCreateSaving" :aria-invalid="Boolean(complaintCreateErrors.name)" :aria-describedby="complaintCreateErrors.name ? 'doctor-complaint-name-error' : undefined" />
+              <small v-if="complaintCreateErrors.name" id="doctor-complaint-name-error" class="field-error" role="alert">{{ complaintCreateErrors.name }}</small>
+            </div>
+            <div class="field">
+              <label for="doctor-complaint-description">Description</label>
+              <textarea id="doctor-complaint-description" v-model.trim="complaintCreateForm.description" class="input" :class="{ 'input-invalid': complaintCreateErrors.description }" rows="3" maxlength="5000" :disabled="complaintCreateSaving" :aria-invalid="Boolean(complaintCreateErrors.description)" :aria-describedby="complaintCreateErrors.description ? 'doctor-complaint-description-error' : undefined"></textarea>
+              <small v-if="complaintCreateErrors.description" id="doctor-complaint-description-error" class="field-error" role="alert">{{ complaintCreateErrors.description }}</small>
+            </div>
+            <div class="field">
+              <label for="doctor-complaint-order">Display order</label>
+              <input id="doctor-complaint-order" v-model.number="complaintCreateForm.sort_order" class="input" :class="{ 'input-invalid': complaintCreateErrors.sort_order }" type="number" min="0" max="65535" :disabled="complaintCreateSaving" :aria-invalid="Boolean(complaintCreateErrors.sort_order)" :aria-describedby="complaintCreateErrors.sort_order ? 'doctor-complaint-order-error' : undefined" />
+              <small v-if="complaintCreateErrors.sort_order" id="doctor-complaint-order-error" class="field-error" role="alert">{{ complaintCreateErrors.sort_order }}</small>
+            </div>
+            <p v-if="complaintCreateError" class="complaint-create-error" role="alert">{{ complaintCreateError }}</p>
+          </div>
+          <footer class="complaint-create-footer">
+            <button class="btn btn-outline" type="button" :disabled="complaintCreateSaving" @click="closeComplaintCreateModal">Cancel</button>
+            <button class="btn btn-primary" type="submit" :disabled="complaintCreateSaving">{{ complaintCreateSaving ? 'Saving...' : 'Create Complaint' }}</button>
+          </footer>
+        </form>
+      </section>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
-import { Activity, ArrowLeft, ChevronDown, Eye, FileCheck2, FilePlus2, FileText, FlaskConical, HeartPulse, LoaderCircle, Pencil, Pill, Plus, Printer, Save, Search, Stethoscope, Trash2, UserRound, X } from '@lucide/vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Activity, ArrowLeft, ChevronDown, Eye, FileCheck2, FilePlus2, FileText, FlaskConical, LoaderCircle, Pencil, Pill, Plus, Printer, Save, Search, Stethoscope, Trash2, UserRound, X } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import api from '../api/axios'
 
 const route = useRoute()
+const router = useRouter()
 const appointment = ref(null)
+const selectedInvestigationReport = ref(null)
+const activeReviewReport = ref(null)
+const reviewForm = ref({ decision: '', follow_up_note: '', operation_procedure: '', operation_eye_side: '', operation_anesthesia: '' })
+const reviewValidationErrors = ref({})
+const reviewSaveError = ref('')
+const savingReview = ref(false)
+const followUpReviewId = ref(Number(route.query.investigation_report_review_id) || null)
 const loading = ref(false)
+const patientHistoryOpen = ref(false)
+const expandedPreviousVisits = ref(new Set())
+const previousVisits = computed(() => appointment.value?.patient_history?.visits || [])
 const starting = ref(false)
 const errorMessage = ref('')
 const printPreviewOpen = ref(false)
@@ -430,6 +639,12 @@ const notes = ref({ complaint: '', eye: '', examination: '', assessment: '', pla
 const complaintOptions = ref([])
 const selectedComplaintIds = ref([])
 const complaintSearch = ref('')
+const complaintCreateOpen = ref(false)
+const complaintCreateSaving = ref(false)
+const complaintCreateError = ref('')
+const complaintCreateErrors = ref({})
+const complaintCreateForm = ref({ name: '', description: '', sort_order: 0 })
+const nextComplaintSortOrder = computed(() => complaintOptions.value.reduce((highest, complaint) => Math.max(highest, Number(complaint.sort_order) || 0), -1) + 1)
 const selectedComplaints = computed(() => complaintOptions.value.filter((complaint) => selectedComplaintIds.value.includes(Number(complaint.id))))
 const filteredComplaintOptions = computed(() => {
   const query = complaintSearch.value.trim().toLowerCase()
@@ -446,20 +661,36 @@ const chiefComplaintText = computed({
     notes.value.complaint = String(value || '').split(/\r?\n/).filter((line) => !selectedNames.has(line.trim())).join('\n').trim()
   },
 })
-const visualAcuity = ref({ right: '', left: '', rightCustom: '', leftCustom: '', additional: '' })
-const visualAcuityText = computed(() => {
-  const right = visualAcuity.value.right === 'custom' ? visualAcuity.value.rightCustom.trim() : visualAcuity.value.right
-  const left = visualAcuity.value.left === 'custom' ? visualAcuity.value.leftCustom.trim() : visualAcuity.value.left
-  return [right ? `R ${right}` : '', left ? `L ${left}` : '', visualAcuity.value.additional.trim()].filter(Boolean).join(', ')
+const visualAcuity = ref({ right: '', left: '', additional: '' })
+const visualAcuityOptions = ref([])
+const rightVisualAcuityOptions = computed(() => visualAcuityOptions.value.filter((option) => option.eye_side === 'right_eye'))
+const leftVisualAcuityOptions = computed(() => visualAcuityOptions.value.filter((option) => option.eye_side === 'left_eye'))
+const acuityOptionEyeSide = ref('')
+const acuityOptionValue = ref('')
+const acuityOptionSaving = ref(false)
+const acuityOptionError = ref('')
+const acuityOptionFieldError = ref('')
+const visualAcuityReadingText = computed(() => {
+  const right = visualAcuity.value.right
+  const left = visualAcuity.value.left
+  return [right ? `R ${right}` : '', left ? `L ${left}` : ''].filter(Boolean).join(', ')
 })
+const visualAcuityText = computed(() => [visualAcuityReadingText.value, visualAcuity.value.additional.trim()].filter(Boolean).join(', '))
 const prescriptionAdvice = ref('')
+const nextVisitAdvice = ref('')
 const medicines = ref([])
 const medicineOptions = ref([])
 const dosageOptions = ref([])
 const prescriptionInstructionOptions = ref([])
+const surgeryAdviceOptions = ref([])
 const frequencyOptions = computed(() => prescriptionInstructionOptions.value.filter((option) => option.option_type === 'frequency'))
 const durationOptions = computed(() => prescriptionInstructionOptions.value.filter((option) => option.option_type === 'duration'))
 const mealTimingOptions = computed(() => prescriptionInstructionOptions.value.filter((option) => option.option_type === 'meal_timing'))
+const adviceOptions = computed(() => prescriptionInstructionOptions.value.filter((option) => option.option_type === 'advice' && String(option.advice || '').trim()))
+const nextVisitOptions = computed(() => prescriptionInstructionOptions.value.filter((option) => option.option_type === 'next_visit' && String(option.next_visit || '').trim()))
+const surgeryOptions = computed(() => surgeryAdviceOptions.value.filter((option) => option.option_type === 'surgery_advice'))
+const surgeryEyeSideOptions = computed(() => surgeryAdviceOptions.value.filter((option) => option.option_type === 'eye_side'))
+const anesthesiaOptions = computed(() => surgeryAdviceOptions.value.filter((option) => option.option_type === 'anesthesia'))
 const medicineCreateOpen = ref(false)
 const medicineCreateSaving = ref(false)
 const medicineCreateError = ref('')
@@ -481,6 +712,7 @@ const followupPlan = ref('none')
 const followupNote = ref('')
 const operationProcedure = ref('')
 const operationEyeSide = ref('')
+const operationAnesthesia = ref('')
 const saving = ref(false)
 const savedAt = ref('')
 const investigationFeeTotal = computed(() => investigations.value.reduce((total, item) => total + Number(item.price || 0), 0))
@@ -493,6 +725,10 @@ const investigationOrderNumber = computed(() => {
 })
 
 onMounted(() => {
+  if (followUpReviewId.value) {
+    activeClinicalTab.value = 'prescription'
+    prescriptionStage.value = 'follow_up'
+  }
   loadAppointment()
   loadClinicalCatalogs()
 })
@@ -519,12 +755,17 @@ function headerLines(field, fallback) {
   return Array.isArray(printHeaderSetting.value[field]) ? printHeaderSetting.value[field].filter((line) => String(line || '').trim()) : []
 }
 
+function hasPrintableValue(value) {
+  return value !== null && value !== undefined && String(value).trim() !== ''
+}
+
 async function loadAppointment() {
   loading.value = true
   errorMessage.value = ''
   try {
     const { data: appointmentResponse } = await api.get(`/doctor/appointments/${route.params.serialNumber}`)
     appointment.value = appointmentResponse.data || appointmentResponse
+    expandedPreviousVisits.value = new Set(previousVisits.value.filter((visit) => visit.consultation).map((visit) => String(visit.serial_number)))
     hydrateClinicalData()
   } catch (error) {
     errorMessage.value = error.response?.data?.message || 'This appointment could not be loaded.'
@@ -533,26 +774,146 @@ async function loadAppointment() {
   }
 }
 
+function isPreviousVisitExpanded(serialNumber) {
+  return expandedPreviousVisits.value.has(String(serialNumber))
+}
+
+function hasPreviousVisitDetails(visit) {
+  const consultation = visit.consultation
+  if (!consultation) return false
+
+  const textFields = [
+    consultation.chief_complaint,
+    consultation.affected_eye,
+    consultation.visual_acuity,
+    consultation.operation_procedure,
+    consultation.operation_eye_side,
+    consultation.operation_anesthesia,
+    consultation.examination_findings,
+    consultation.assessment,
+    consultation.notes,
+    consultation.follow_up_plan,
+    consultation.follow_up_note,
+  ]
+
+  return textFields.some((value) => String(value || '').trim())
+    || (consultation.prescriptions || []).some((prescription) => prescription.items?.length)
+}
+
+function togglePreviousVisit(serialNumber) {
+  const expanded = new Set(expandedPreviousVisits.value)
+  const key = String(serialNumber)
+  if (expanded.has(key)) expanded.delete(key)
+  else expanded.add(key)
+  expandedPreviousVisits.value = expanded
+}
+
 async function loadClinicalCatalogs() {
   catalogLoading.value = true
   catalogError.value = ''
   try {
     const { data: catalogResponse } = await api.get('/doctor/clinical-catalogs')
     complaintOptions.value = catalogResponse.data?.complaints || []
+    visualAcuityOptions.value = catalogResponse.data?.visual_acuity_options || []
+    if (appointment.value?.consultation?.visual_acuity) hydrateVisualAcuity(appointment.value.consultation.visual_acuity)
     medicineOptions.value = catalogResponse.data?.medicines || []
     dosageOptions.value = catalogResponse.data?.dosages || []
     prescriptionInstructionOptions.value = catalogResponse.data?.prescription_instruction_options || []
+    surgeryAdviceOptions.value = catalogResponse.data?.surgery_advices || []
     investigationOptions.value = catalogResponse.data?.investigations || []
   } catch (error) {
     complaintOptions.value = []
+    visualAcuityOptions.value = []
     selectedComplaintIds.value = []
     dosageOptions.value = []
     medicineOptions.value = []
     prescriptionInstructionOptions.value = []
+    surgeryAdviceOptions.value = []
     investigationOptions.value = []
     catalogError.value = error.response?.data?.message || 'Clinical catalogs could not be loaded.'
   } finally {
     catalogLoading.value = false
+  }
+}
+
+function openComplaintCreateModal() {
+  complaintCreateErrors.value = {}
+  complaintCreateError.value = ''
+  complaintCreateForm.value = { name: '', description: '', sort_order: nextComplaintSortOrder.value }
+  complaintCreateOpen.value = true
+}
+
+function closeComplaintCreateModal() {
+  if (!complaintCreateSaving.value) complaintCreateOpen.value = false
+}
+
+async function createComplaint() {
+  complaintCreateErrors.value = {}
+  complaintCreateError.value = ''
+  complaintCreateSaving.value = true
+  try {
+    const response = await api.post('/doctor/complaints', {
+      name: complaintCreateForm.value.name,
+      description: complaintCreateForm.value.description || null,
+      sort_order: complaintCreateForm.value.sort_order,
+    })
+    const complaint = response.data.data
+    complaintOptions.value = [...complaintOptions.value, complaint]
+    toggleComplaint(complaint, true)
+    complaintSearch.value = ''
+    complaintCreateOpen.value = false
+    toast.success('Complaint created and selected.')
+  } catch (error) {
+    const response = error.response?.data
+    if (response?.errors) {
+      complaintCreateErrors.value = Object.fromEntries(Object.entries(response.errors).map(([key, messages]) => [key, messages[0]]))
+    } else {
+      complaintCreateError.value = response?.message || 'The complaint could not be saved.'
+    }
+  } finally {
+    complaintCreateSaving.value = false
+  }
+}
+
+function openAcuityOptionModal(eyeSide) {
+  acuityOptionEyeSide.value = eyeSide
+  acuityOptionValue.value = ''
+  acuityOptionError.value = ''
+  acuityOptionFieldError.value = ''
+}
+
+function closeAcuityOptionModal() {
+  if (acuityOptionSaving.value) return
+  acuityOptionEyeSide.value = ''
+  acuityOptionValue.value = ''
+  acuityOptionError.value = ''
+  acuityOptionFieldError.value = ''
+}
+
+async function createAcuityOption() {
+  acuityOptionError.value = ''
+  acuityOptionFieldError.value = ''
+  acuityOptionSaving.value = true
+  try {
+    const response = await api.post('/doctor/visual-acuity-options', {
+      eye_side: acuityOptionEyeSide.value,
+      value: acuityOptionValue.value,
+      sort_order: acuityOptionEyeSide.value === 'right_eye' ? rightVisualAcuityOptions.value.length : leftVisualAcuityOptions.value.length,
+      is_active: true,
+    })
+    const option = response.data.data
+    visualAcuityOptions.value = [...visualAcuityOptions.value, option]
+    if (option.eye_side === 'right_eye') visualAcuity.value.right = option.value
+    else visualAcuity.value.left = option.value
+    acuityOptionEyeSide.value = ''
+    acuityOptionValue.value = ''
+    toast.success('Visual acuity option created successfully.')
+  } catch (error) {
+    const response = error.response?.data
+    acuityOptionFieldError.value = response?.errors?.value?.[0] || ''
+    acuityOptionError.value = acuityOptionFieldError.value ? '' : response?.message || 'The visual acuity option could not be saved.'
+  } finally {
+    acuityOptionSaving.value = false
   }
 }
 
@@ -832,6 +1193,7 @@ function hydrateClinicalData() {
   followupNote.value = consultation?.follow_up_note || ''
   operationProcedure.value = consultation?.operation_procedure || ''
   operationEyeSide.value = consultation?.operation_eye_side || ''
+  operationAnesthesia.value = consultation?.operation_anesthesia || ''
   loadPrescriptionStage()
   const order = consultation?.investigation_orders?.filter((item) => item.status === 'open').at(-1)
   investigations.value = (order?.items || []).map((item) => ({
@@ -847,7 +1209,7 @@ function hydrateClinicalData() {
 }
 
 function hydrateVisualAcuity(value) {
-  const acuity = { right: '', left: '', rightCustom: '', leftCustom: '', additional: '' }
+  const acuity = { right: '', left: '', additional: '' }
   const source = String(value || '').trim()
   const segments = source.split(/[,;|]|\s+(?=(?:right|left|od|os|r|l)\b)/i)
   let parsedEye = false
@@ -862,12 +1224,9 @@ function hydrateVisualAcuity(value) {
     parsedEye = true
     const side = ['right', 'od', 'r'].includes(match[1].toLowerCase()) ? 'right' : 'left'
     const reading = match[2].trim()
-    if (['6/3', '6/4', '6/5', '6/6', '6/9', '6/12', '6/18', '6/24', '6/36', '6/60', '6/120', 'CF', 'HM', 'LP', 'NLP'].includes(reading.toUpperCase())) {
-      acuity[side] = reading.toUpperCase() === 'CF' || reading.toUpperCase() === 'HM' || reading.toUpperCase() === 'LP' || reading.toUpperCase() === 'NLP' ? reading.toUpperCase() : reading
-    } else if (reading) {
-      acuity[side] = 'custom'
-      acuity[`${side}Custom`] = reading
-    }
+    const savedEyeSide = side === 'right' ? 'right_eye' : 'left_eye'
+    const savedOption = visualAcuityOptions.value.find((option) => option.eye_side === savedEyeSide && option.value.toLowerCase() === reading.toLowerCase())
+    acuity[side] = savedOption?.value || reading
   }
 
   if (!parsedEye && source) acuity.additional = source
@@ -876,8 +1235,15 @@ function hydrateVisualAcuity(value) {
 
 function loadPrescriptionStage() {
   const consultation = appointment.value?.consultation
-  const prescription = consultation?.prescriptions?.filter((item) => item.stage === prescriptionStage.value).at(-1)
-  prescriptionAdvice.value = prescription?.notes || ''
+  const stagePrescriptions = consultation?.prescriptions?.filter((item) => item.stage === prescriptionStage.value) || []
+  const linkedPrescription = prescriptionStage.value === 'follow_up' && followUpReviewId.value
+    ? stagePrescriptions.find((item) => Number(item.investigation_report_review_id) === Number(followUpReviewId.value))
+    : null
+  const prescription = followUpReviewId.value
+    ? linkedPrescription
+    : stagePrescriptions.filter((item) => !item.investigation_report_review_id).at(-1) || stagePrescriptions.at(-1)
+  prescriptionAdvice.value = Array.isArray(consultation?.advice) ? consultation.advice.join('\n') : ''
+  nextVisitAdvice.value = consultation?.next_visit || ''
   const savedMedicines = (prescription?.items || []).map((item) => ({
     id: item.id,
     key: `saved-${item.id}`,
@@ -896,6 +1262,24 @@ function loadPrescriptionStage() {
     quantity: item.quantity,
   }))
   medicines.value = savedMedicines.length ? savedMedicines : [createMedicineDraft()]
+}
+
+function isAdviceSelected(option, selectedText = prescriptionAdvice.value, section = 'advice') {
+  const advice = String(option?.[section === 'next_visit' ? 'next_visit' : 'advice'] || '').trim()
+  return advice !== '' && String(selectedText || '').split(/\r?\n/).some((line) => line.trim() === advice)
+}
+
+function toggleAdvice(option, shouldSelect, section = 'advice') {
+  const advice = String(option?.[section === 'next_visit' ? 'next_visit' : 'advice'] || '').trim()
+  if (!advice) return
+  if (section === 'next_visit') {
+    nextVisitAdvice.value = shouldSelect ? advice : ''
+    return
+  }
+  const lines = String(prescriptionAdvice.value || '').split(/\r?\n/)
+  const alreadySelected = lines.some((line) => line.trim() === advice)
+  if (shouldSelect && !alreadySelected) prescriptionAdvice.value = [...lines.filter((line) => line.trim()), advice].join('\n')
+  if (!shouldSelect && alreadySelected) prescriptionAdvice.value = lines.filter((line) => line.trim() !== advice).join('\n').trim()
 }
 
 async function saveCurrentSection() {
@@ -920,7 +1304,12 @@ async function saveConsultation() {
     visual_acuity: visualAcuityText.value || null,
     examination_findings: notes.value.examination || null,
     assessment: notes.value.assessment || null,
+    advice: prescriptionAdvice.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+    next_visit: nextVisitAdvice.value || null,
     notes: notes.value.plan || null,
+    operation_procedure: operationProcedure.value || null,
+    operation_eye_side: operationEyeSide.value || null,
+    operation_anesthesia: operationAnesthesia.value || null,
   }, 'Consultation saved.')
 }
 
@@ -942,19 +1331,101 @@ async function savePrescription() {
     eye_side: item.eye_side || null,
     instructions: item.instructions || null,
   }))
-  await saveSection('prescription', { stage: prescriptionStage.value, notes: prescriptionAdvice.value || null, consultation: consultationPayload(), items }, 'Prescription saved.')
+  await saveSection('prescription', {
+    stage: prescriptionStage.value,
+    ...(prescriptionStage.value === 'follow_up' && followUpReviewId.value ? { investigation_report_review_id: followUpReviewId.value } : {}),
+    consultation: consultationPayload(),
+    items,
+  }, 'Prescription saved.')
 }
 
 async function saveInvestigationOrder() {
   const items = investigations.value.map((item) => ({ investigation_id: Number(item.investigation_id), doctor_discount: Number(item.discount) || 0 }))
+  const consultation = consultationPayload()
+  delete consultation.operation_procedure
+  delete consultation.operation_eye_side
+  delete consultation.operation_anesthesia
+  delete consultation.advice
+  delete consultation.next_visit
   await saveSection('investigation-order', {
     items,
-    consultation: consultationPayload(),
-    follow_up_plan: followupPlan.value,
-    follow_up_note: followupNote.value || null,
-    operation_procedure: operationProcedure.value || null,
-    operation_eye_side: operationEyeSide.value || null,
-  }, items.length ? 'Investigation order saved. No payment receipt was created.' : 'Follow-up decision saved. No investigation order was created.')
+    consultation,
+  }, 'Investigation order saved. No payment receipt was created.')
+}
+
+function openInvestigationReport(report) {
+  activeReviewReport.value = report
+  const review = report.review || {}
+  reviewForm.value = {
+    decision: review.decision || '',
+    follow_up_note: review.follow_up_note || '',
+    operation_procedure: review.operation_procedure || '',
+    operation_eye_side: review.operation_eye_side || '',
+    operation_anesthesia: review.operation_anesthesia || '',
+  }
+  reviewValidationErrors.value = {}
+  reviewSaveError.value = ''
+  followUpReviewId.value = review.decision === 'additional_prescription' ? review.id || null : null
+  selectedInvestigationReport.value = report
+}
+
+function reviewDecisionLabel(decision) {
+  return ({
+    none: 'Reviewed · no further treatment',
+    additional_prescription: 'Reviewed · additional prescription',
+    operation: 'Reviewed · operation recommended',
+  })[decision] || 'Reviewed'
+}
+
+async function saveInvestigationReview() {
+  if (!activeReviewReport.value) return
+  reviewValidationErrors.value = {}
+  reviewSaveError.value = ''
+  if (reviewForm.value.decision === 'operation') {
+    if (!reviewForm.value.operation_procedure) reviewValidationErrors.value.operation_procedure = 'Select a recommended procedure.'
+    if (!reviewForm.value.operation_eye_side) reviewValidationErrors.value.operation_eye_side = 'Select the operation eye.'
+    if (Object.keys(reviewValidationErrors.value).length) return
+  }
+
+  savingReview.value = true
+  try {
+    const reportId = activeReviewReport.value.id
+    const { data } = await api.put(`/doctor/appointments/${route.params.serialNumber}/investigation-reports/${reportId}/review`, {
+      decision: reviewForm.value.decision,
+      follow_up_note: reviewForm.value.follow_up_note || null,
+      operation_procedure: reviewForm.value.operation_procedure || null,
+      operation_eye_side: reviewForm.value.operation_eye_side || null,
+      operation_anesthesia: reviewForm.value.operation_anesthesia || null,
+    })
+    const review = data.data || data
+    const updatedReport = { ...activeReviewReport.value, review }
+    activeReviewReport.value = updatedReport
+    selectedInvestigationReport.value = updatedReport
+    const reports = appointment.value?.consultation?.investigation_reports || []
+    appointment.value.consultation.investigation_reports = reports.map((report) => Number(report.id) === Number(reportId) ? updatedReport : report)
+    followUpReviewId.value = review.decision === 'additional_prescription' ? review.id : null
+    toast.success('Investigation report decision saved.')
+  } catch (error) {
+    const errors = error.response?.data?.errors || {}
+    reviewValidationErrors.value = Object.fromEntries(Object.entries(errors).map(([field, messages]) => [field, Array.isArray(messages) ? messages[0] : messages]))
+    reviewSaveError.value = error.response?.data?.message || 'The investigation report decision could not be saved.'
+  } finally {
+    savingReview.value = false
+  }
+}
+
+async function openFollowUpPrescription() {
+  const reviewId = activeReviewReport.value?.review?.id
+  if (!reviewId) return
+  followUpReviewId.value = reviewId
+  await router.push({
+    name: 'doctor.appointment',
+    params: { serialNumber: route.params.serialNumber },
+    query: { investigation_report_review_id: String(reviewId) },
+  })
+  activeClinicalTab.value = 'prescription'
+  prescriptionStage.value = 'follow_up'
+  loadPrescriptionStage()
 }
 
 function consultationPayload() {
@@ -964,8 +1435,17 @@ function consultationPayload() {
     visual_acuity: visualAcuityText.value || null,
     examination_findings: notes.value.examination || null,
     assessment: notes.value.assessment || null,
+    advice: prescriptionAdvice.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+    next_visit: nextVisitAdvice.value || null,
     notes: notes.value.plan || null,
+    operation_procedure: operationProcedure.value || null,
+    operation_eye_side: operationEyeSide.value || null,
+    operation_anesthesia: operationAnesthesia.value || null,
   }
+}
+
+function eyeSideLabel(value) {
+  return ({ 'both eye': 'Both eyes', 'right eye': 'Right eye', 'left eye': 'Left eye' })[value] || value || ''
 }
 
 async function saveSection(section, payload, successMessage) {
@@ -1146,6 +1626,11 @@ function formatDate(value) {
   return new Intl.DateTimeFormat('en-BD', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${value}T00:00:00`))
 }
 
+function formatDateTime(value) {
+  if (!value) return '—'
+  return new Intl.DateTimeFormat('en-BD', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+}
+
 function statusClass(status) {
   return { waiting: 'warning', in_progress: 'info', completed: 'success' }[status] || 'neutral'
 }
@@ -1162,7 +1647,12 @@ function statusLabel(status) {
 .page-title span { color: var(--primary); }
 .head-actions { display: flex; align-items: center; gap: 12px; }
 .detail-status { min-height: 40px; display: inline-flex; align-items: center; }
+.visit-sticky-block { position: sticky; top: 70px; z-index: 35; display: grid; gap: 12px; padding: 6px 0; background: var(--bg); }
+.visit-sticky-block-static { display: contents; }
+.visit-context-row { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); align-items: start; gap: 16px; }
+.visit-context-row-investigation { grid-template-columns: minmax(0, 1fr); }
 .patient-banner { display: flex; align-items: center; gap: 17px; padding: 17px 20px; }
+.visit-context-row .patient-banner { min-width: 0; flex-wrap: wrap; }
 .patient-avatar { width: 46px; height: 46px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 14px; color: white; background: linear-gradient(135deg, #6366f1, #06b6d4); }
 .patient-banner-name, .patient-banner-detail, .patient-serial { display: grid; gap: 4px; }
 .patient-banner-name { min-width: 150px; }
@@ -1171,8 +1661,29 @@ function statusLabel(status) {
 .patient-banner-detail { padding-left: 18px; border-left: 1px solid var(--border); }
 .patient-banner-detail strong, .patient-serial strong { color: var(--text); font-size: 13px; }
 .patient-serial { margin-left: auto; text-align: right; }
-.mock-data-note { display: flex; align-items: center; gap: 10px; padding: 12px 15px; border: 1px solid #fed7aa; border-radius: 12px; color: #c2410c; background: #fff7ed; font-size: 12px; }
-.mock-data-note strong { margin-right: 4px; }
+.patient-code-label { color: #4f46e5; font-size: 11px; font-weight: 700; }
+.patient-history-card { position: relative; z-index: 1; padding: 17px 20px; }
+.patient-history-card.is-open { z-index: 20; }
+.visit-context-row .patient-history-card { min-width: 0; }
+.patient-history-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.patient-history-header > div { display: grid; gap: 3px; }
+.patient-history-header h2 { margin: 0; color: var(--text); font-size: 15px; }
+.patient-history-header span, .patient-history-empty { color: var(--muted); font-size: 12px; }
+.patient-history-header button { display: inline-flex; align-items: center; gap: 6px; }
+.history-chevron-open { transform: rotate(180deg); }
+.patient-history-content { position: absolute; top: calc(100% + 8px); right: 0; left: 0; z-index: 30; display: grid; gap: 12px; max-height: min(62vh, 520px); overflow-y: auto; margin: 0; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: #fff; box-shadow: 0 18px 40px #17255424; }
+.patient-history-empty { margin: 0; padding: 14px; border: 1px dashed var(--border); border-radius: 10px; }
+.patient-history-visit { display: grid; gap: 7px; padding: 14px; border: 1px solid var(--border); border-radius: 11px; background: #fbfcff; }
+.patient-history-visit > header { display: flex; justify-content: space-between; gap: 12px; color: var(--text); font-size: 13px; }
+.patient-history-visit-toggle { display: inline-flex; align-items: center; gap: 7px; padding: 0; border: 0; color: inherit; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.patient-history-visit-toggle:focus-visible { outline: 2px solid #6366f1; outline-offset: 4px; border-radius: 3px; }
+.patient-history-visit-details { display: grid; gap: 7px; }
+.patient-history-empty-visit { color: var(--muted) !important; }
+.patient-history-visit time { color: var(--muted); font-weight: 500; }
+.patient-history-visit p { margin: 0; color: #334155; font-size: 12px; white-space: pre-wrap; }
+.patient-history-prescription { display: grid; gap: 5px; margin-top: 2px; color: #334155; font-size: 12px; }
+.patient-history-prescription ul { display: grid; gap: 5px; margin: 0; padding-left: 18px; }
+.patient-history-prescription li span { display: block; color: var(--muted); }
 .print-preview-root { position: relative; z-index: 150; }
 .print-preview-backdrop { position: fixed; inset: 0; display: grid; place-items: center; overflow: auto; padding: 20px; background: rgba(15, 23, 42, .64); }
 .print-preview-sheet { width: min(940px, 100%); max-height: calc(100vh - 40px); overflow: auto; border-radius: 16px; background: #f1f5f9; box-shadow: 0 24px 80px #0f172a55; }
@@ -1222,6 +1733,7 @@ function statusLabel(status) {
 .print-patient-grid > div:nth-child(3n) { border-right: 0; }
 .print-patient-grid > div:nth-last-child(-n + 2) { border-bottom: 0; }
 .print-patient-grid span, .print-detail > span { color: #64748b; font-size: 9px; }
+.print-detail > span { font-weight: 700; }
 .print-patient-grid strong { font-size: 10px; }
 .print-section { margin-top: 17px; break-inside: avoid; }
 .print-section h3 { display: flex; align-items: center; justify-content: space-between; margin: 0 0 8px; padding-bottom: 5px; border-bottom: 1px solid #cbd5e1; color: #172033; font-size: 12px; }
@@ -1229,7 +1741,7 @@ function statusLabel(status) {
 .print-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 16px; }
 .print-detail { min-width: 0; }
 .print-detail.wide { grid-column: 1 / -1; }
-.print-detail p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.print-detail p { margin: 2px 0 0; font-weight: 400; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chief-complaint-print { white-space: pre-line; }
 .print-table { width: 100%; border-collapse: collapse; font-size: 9px; }
 .print-table th, .print-table td { padding: 6px 5px; border: 1px solid #dbe2ed; text-align: left; vertical-align: top; }
@@ -1237,7 +1749,7 @@ function statusLabel(status) {
 .print-table td small { color: #64748b; font-size: 8px; }
 .print-instruction-row td { padding-top: 2px; border-top: 0; color: #334155; font-size: 8px; }
 .print-instruction-row strong { color: #475569; }
-.print-advice { margin-top: 8px; }
+.print-advice-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px 16px; margin-top: 8px; }
 .print-medicine-instruction { margin-top: 4px; font-size: 9px; }
 .print-document-footer { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 30px; margin-top: 27px; }
 .print-document-footer > div { display: grid; gap: 22px; }
@@ -1258,7 +1770,13 @@ function statusLabel(status) {
 .visit-tab-button { border: 0; background: transparent; cursor: pointer; font-family: inherit; }
 .visit-page-link.active { color: var(--primary); background: #f0efff; }
 .workspace-grid { display: grid; grid-template-columns: minmax(0, 1fr) 310px; align-items: start; gap: 17px; }
+.clinical-tab-workspace { grid-template-columns: minmax(0, 1fr) 320px; }
+.clinical-main-column { min-width: 0; }
+.clinical-review-column { position: sticky; top: 220px; max-height: calc(100vh - 238px); overflow-y: auto; padding-right: 4px; scrollbar-gutter: stable; }
 .workspace-card, .side-card { padding: 21px; }
+.surgery-advice-card { display: grid; gap: 4px; }
+.surgery-advice-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 2fr); gap: 14px; }
+.surgery-advice-empty { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
 .section-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 21px; }
 .section-heading h2, .side-title h2 { margin: 0; color: var(--text); font-size: 16px; }
 .section-heading p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
@@ -1274,11 +1792,48 @@ function statusLabel(status) {
 .field textarea { min-height: 78px; resize: vertical; }
 .field input:focus, .field select:focus, .field textarea:focus { border-color: #9384ff; box-shadow: 0 0 0 3px #6d4aff16; }
 .field.full { grid-column: 1 / -1; }
-.clinical-vision-row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 12px; }
-.visual-acuity-note { grid-column: 1 / -1; }
-
+.clinical-summary-card { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 15px; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: #fbfcff; }
+.clinical-summary-eye-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 12px; min-width: 0; }
+.clinical-summary-eye-fields > .field:first-child > span { display: flex; align-items: center; min-height: 30px; }
+.clinical-pair-card { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 15px; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: #fbfcff; }
+.clinical-advice-pair { grid-template-columns: minmax(0, 1fr); }
+.clinical-advice-pair .advice-checkbox-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.acuity-field-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
+.acuity-field-heading label { color: #475569; font-size: 12px; font-weight: 650; }
+.acuity-add-button { width: 30px; height: 30px; flex: 0 0 auto; color: var(--primary); }
+.acuity-option-backdrop { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; overflow-y: auto; padding: 24px; background: rgba(15, 23, 42, .56); }
+.acuity-option-dialog { display: flex; flex-direction: column; width: min(500px, 100%); max-height: min(620px, calc(100vh - 48px)); overflow: hidden; }
+.acuity-option-dialog > form { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
+.acuity-option-dialog-head { display: flex; flex: 0 0 auto; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 22px; border-bottom: 1px solid var(--border); }
+.acuity-option-dialog-head h2 { margin: 0; color: var(--text); font-size: 18px; }
+.acuity-option-dialog-head p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+.acuity-option-dialog-body { display: grid; flex: 1; gap: 18px; min-height: 0; overflow-y: auto; padding: 20px 22px; }
+.acuity-option-dialog-actions { display: flex; flex: 0 0 auto; justify-content: flex-end; gap: 9px; padding: 15px 22px; border-top: 1px solid var(--border); background: white; }
+.required { color: #dc2626; font-weight: 800; }
+.input-invalid { border-color: #dc2626; }
+.field-error { display: block; margin-top: 6px; color: #dc2626; font-size: 12px; }
 .side-column { display: grid; gap: 14px; }
 .side-card { padding: 18px; }
+.report-list-card { display: grid; gap: 14px; }
+.report-count { margin-left: auto; display: grid; min-width: 23px; height: 23px; place-items: center; border-radius: 999px; color: #047857; background: #ecfdf5; font-size: 11px; font-weight: 700; }
+.submitted-report-list { display: grid; gap: 9px; }
+.submitted-report-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px; border: 1px solid var(--border); border-radius: 11px; background: #fcfcff; }
+.submitted-report-item > div { display: grid; min-width: 0; gap: 4px; }
+.submitted-report-item strong { overflow-wrap: anywhere; color: var(--text); font-size: 12px; }
+.submitted-report-item span, .report-empty { color: var(--muted); font-size: 11px; }
+.submitted-report-item .review-status { color: #047857; font-size: 10px; font-weight: 700; }
+.report-empty { margin: 0; line-height: 1.5; }
+.investigation-report-backdrop { position: fixed; inset: 0; z-index: 130; display: grid; place-items: center; overflow-y: auto; padding: 24px; background: rgba(15, 23, 42, .56); }
+.investigation-report-dialog { display: flex; flex-direction: column; width: min(680px, 100%); max-height: min(760px, calc(100vh - 48px)); overflow: hidden; }
+.investigation-report-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 22px 24px; border-bottom: 1px solid var(--border); }
+.investigation-report-header h2 { margin: 0; color: var(--text); font-size: 19px; }
+.investigation-report-header p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+.investigation-report-body { display: grid; gap: 18px; overflow-y: auto; padding: 22px 24px; }
+.investigation-report-body section { padding: 15px; border: 1px solid var(--border); border-radius: 12px; background: #fcfcff; }
+.investigation-report-body h3 { margin: 0 0 8px; color: var(--text); font-size: 13px; }
+.investigation-report-body section p { margin: 0; color: #334155; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-performed-at { margin: 0; color: var(--muted); font-size: 12px; }
+.investigation-report-footer { display: flex; justify-content: flex-end; padding: 14px 24px; border-top: 1px solid var(--border); }
 .side-title { display: flex; align-items: center; gap: 9px; color: var(--primary); }
 .side-title h2 { font-size: 14px; }
 .progress-list { display: grid; gap: 0; margin: 18px 0 0; padding: 0; list-style: none; }
@@ -1331,7 +1886,9 @@ function statusLabel(status) {
 .medicine-instructions { min-width: 0; }
 .complaint-picker { min-width: 0; }
 .complaint-picker-menu { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 11px; background: #fff; }
-.complaint-picker-search { display: block; box-sizing: border-box; width: 100%; min-height: 38px; margin: 0 0 7px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; }
+.complaint-picker-search-row { display: grid; grid-template-columns: minmax(0, 1fr) 38px; align-items: center; gap: 8px; margin: 0 0 7px; }
+.complaint-picker-search { display: block; box-sizing: border-box; width: 100%; min-height: 38px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; }
+.complaint-add-button { width: 38px; height: 38px; color: var(--primary); }
 .complaint-picker-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 40px; gap: 4px 8px; max-height: 172px; min-height: 172px; overflow: auto; align-content: start; }
 .complaint-picker-option { display: flex; width: 100%; min-height: 40px; align-items: center; gap: 10px; padding: 7px 9px; border-radius: 7px; color: var(--text); cursor: pointer; }
 .complaint-picker-option:hover { background: #f5f3ff; }
@@ -1341,6 +1898,22 @@ function statusLabel(status) {
 .selected-complaint-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .selected-complaint-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px 4px 9px; border-radius: 999px; color: #5141bd; background: #f0edff; font-size: 11px; }
 .selected-complaint-chip button { display: grid; place-items: center; padding: 1px; border: 0; color: inherit; background: transparent; cursor: pointer; }
+.advice-checkbox-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px 12px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+.advice-picker-option { display: flex; align-items: center; gap: 9px; padding: 9px; border-radius: 7px; color: var(--text); font-size: 13px; cursor: pointer; }
+.advice-picker-option:hover { background: #f5f3ff; }
+.advice-picker-option input { flex: 0 0 16px; width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--primary); }
+.advice-picker-option span { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
+.advice-picker-empty { grid-column: 1 / -1; margin: 0; padding: 10px; color: var(--muted); font-size: 12px; }
+.complaint-create-backdrop { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; overflow-y: auto; padding: 24px; background: rgba(15, 23, 42, .56); }
+.complaint-create-dialog { display: flex; flex-direction: column; width: min(560px, 100%); max-height: min(700px, calc(100vh - 48px)); overflow: hidden; }
+.complaint-create-dialog > form { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
+.complaint-create-header { display: flex; flex: 0 0 auto; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 22px 24px; border-bottom: 1px solid var(--border); }
+.complaint-create-header h2 { margin: 0; color: var(--text); font-size: 19px; }
+.complaint-create-header p { margin: 5px 0 0; color: var(--muted); font-size: 12.5px; }
+.complaint-create-body { display: grid; flex: 1; gap: 18px; min-height: 0; overflow-y: auto; padding: 22px 24px 8px; }
+.complaint-create-body .field { display: grid; gap: 7px; }
+.complaint-create-error { margin: 0; color: #b91c1c; font-size: 12px; }
+.complaint-create-footer { display: flex; flex: 0 0 auto; justify-content: flex-end; gap: 9px; padding: 16px 24px 22px; border-top: 1px solid var(--border); }
 .icon-button { width: 31px; height: 31px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 9px; color: var(--muted); background: white; cursor: pointer; }
 .icon-button.danger { color: #dc2626; }
 .add-medicine { margin-top: 14px; border-color: #c4b5fd; color: #5b45e8; background: #f5f3ff; }
@@ -1380,6 +1953,7 @@ function statusLabel(status) {
 .choice-card span { display: grid; gap: 4px; }
 .choice-card strong { font-size: 12px; }
 .choice-card small { color: var(--muted); font-size: 11px; }
+.review-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .followup-notes { margin-top: 15px; }
 .workspace-footer { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 15px; border: 1px solid var(--border); border-radius: 13px; background: #ffffffed; box-shadow: 0 -5px 22px #1725540a; backdrop-filter: blur(8px); }
 .workspace-footer > span { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
@@ -1392,11 +1966,16 @@ function statusLabel(status) {
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 1080px) { .complaint-picker-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .complaint-picker-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .visit-context-row { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1080px) { .workspace-grid { grid-template-columns: minmax(0, 1fr) 275px; } .medicine-primary-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); } .medicine-name { grid-column: span 2; } }
-@media (max-width: 760px) { .patient-banner { flex-wrap: wrap; } .patient-banner-detail { padding-left: 10px; } .patient-serial { margin-left: 0; text-align: left; } .workspace-grid { grid-template-columns: 1fr; } .side-column { grid-template-columns: 1fr; } .workspace-footer { position: static; align-items: stretch; flex-direction: column; } .workspace-footer > div { justify-content: flex-end; } }
+@media (max-width: 760px) { .patient-banner { flex-wrap: wrap; } .patient-banner-detail { padding-left: 10px; } .patient-serial { margin-left: 0; text-align: left; } .workspace-grid { grid-template-columns: 1fr; } .side-column { grid-template-columns: 1fr; } .clinical-review-column { position: static; max-height: none; overflow: visible; padding-right: 0; } .patient-history-content { max-height: 55vh; } .surgery-advice-fields { grid-template-columns: 1fr; } .workspace-footer { position: static; align-items: stretch; flex-direction: column; } .workspace-footer > div { justify-content: flex-end; } }
 @media (max-width: 760px) { .investigation-edit-row { grid-template-columns: 1fr 1fr; } .investigation-edit-row .field:first-child { grid-column: 1 / -1; } .investigation-edit-actions { grid-column: 1 / -1; justify-content: flex-end; } }
 @media (max-width: 560px) { .medicine-create-backdrop { align-items: start; padding: 12px; } .medicine-create-header, .medicine-create-form { padding-right: 17px; padding-left: 17px; } .medicine-create-fields { grid-template-columns: 1fr; } }
-@media (max-width: 560px) { .clinical-vision-row { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .clinical-summary-card, .clinical-pair-card { grid-template-columns: 1fr; } .clinical-tab-workspace { grid-template-columns: 1fr; } .clinical-review-column { position: static; max-height: none; overflow: visible; padding-right: 0; } }
+@media (max-width: 560px) { .clinical-summary-eye-fields { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .advice-checkbox-list { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .acuity-option-backdrop { align-items: start; padding: 12px; } .acuity-option-dialog-head, .acuity-option-dialog-body { padding-right: 17px; padding-left: 17px; } .acuity-option-dialog-actions { padding-right: 17px; padding-left: 17px; } }
+@media (max-width: 560px) { .complaint-create-backdrop { align-items: start; padding: 12px; } .complaint-create-header, .complaint-create-body { padding-right: 17px; padding-left: 17px; } .complaint-create-footer { padding-right: 17px; padding-left: 17px; } }
 @media (max-width: 560px) { .doctor-consultation .page-head { align-items: flex-start; flex-direction: column; } .head-actions { width: 100%; justify-content: space-between; } .consultation-tabs { width: 100%; overflow-x: auto; } .visit-page-link { padding: 0 10px; font-size: 12px; } .workspace-card { padding: 16px; } .form-grid, .medicine-primary-fields, .medicine-secondary-fields { grid-template-columns: 1fr; } .medicine-name, .medicine-instructions { grid-column: auto; } .investigation-preview { grid-template-columns: 1fr 1fr; } .investigation-preview .field:first-child { grid-column: 1 / -1; } .add-investigation { grid-column: 1 / -1; } .stage-chip { display: none; } .ordered-test { flex-wrap: wrap; } .ordered-test-payable { margin-left: auto; } .investigation-edit-row { grid-template-columns: 1fr; } .investigation-edit-row .field:first-child, .investigation-edit-actions { grid-column: auto; } }
 @media print {
   @page { size: A4; margin: 12mm; }

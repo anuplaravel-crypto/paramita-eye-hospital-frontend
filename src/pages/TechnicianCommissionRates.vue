@@ -1,11 +1,11 @@
 <template>
   <section>
-    <header class="page-head"><div><h1 class="page-title">Technician Commission Rates</h1><p class="page-sub">Set the BDT commission earned for each investigation performed by a technician.</p></div><button class="btn btn-primary" type="button" @click="openDialog()"><Plus :size="17" /> Add Rate</button></header>
+    <header class="page-head"><div><h1 class="page-title">Optometrist Commission Rates</h1><p class="page-sub">Set the BDT commission earned for each investigation performed by an optometrist.</p></div><button class="btn btn-primary" type="button" @click="openDialog()"><Plus :size="17" /> Add Rate</button></header>
     <div class="toolbar"><label class="search-inline"><Search :size="17" /><input v-model="search" type="search" placeholder="Search investigations..." aria-label="Search investigation commission rates" /></label><span class="spacer"></span><span class="muted">{{ filteredRates.length }} rates</span></div>
     <div v-if="pageError" class="page-error" role="alert"><span>{{ pageError }}</span><button class="btn btn-outline btn-sm" type="button" @click="loadData">Try again</button></div>
     <div class="card rate-card">
-      <div v-if="loading" class="empty" role="status">Loading technician commission rates...</div>
-      <div v-else-if="!filteredRates.length" class="empty"><BadgeDollarSign :size="30" /><h4>{{ search ? 'No matching rates' : 'No commission rates configured' }}</h4><p>{{ search ? 'Try a different investigation name.' : 'Add a rate for an investigation that earns technician commission.' }}</p></div>
+      <div v-if="loading" class="empty" role="status">Loading optometrist commission rates...</div>
+      <div v-else-if="!filteredRates.length" class="empty"><BadgeDollarSign :size="30" /><h4>{{ search ? 'No matching rates' : 'No commission rates configured' }}</h4><p>{{ search ? 'Try a different investigation name.' : 'Add a rate for an investigation that earns optometrist commission.' }}</p></div>
       <div v-else class="table-wrap"><table class="table rate-table"><thead><tr><th>Investigation</th><th>Commission Rate</th><th>Ledger Entries</th><th>Status</th><th class="actions-heading">Actions</th></tr></thead><tbody>
         <tr v-for="rate in filteredRates" :key="rate.id"><td><div class="rate-investigation"><span class="rate-icon"><BadgeDollarSign :size="18" /></span><strong>{{ rate.investigation?.name || 'Investigation' }}</strong></div></td><td class="rate-amount">{{ formatAmount(rate.commission_amount) }} <small>BDT</small></td><td><span class="entry-count">{{ rate.commissions_count || 0 }}</span><span class="muted"> commission entries</span></td><td><span class="status-pill" :class="rate.is_active ? 'status-active' : 'status-inactive'">{{ rate.is_active ? 'Active' : 'Inactive' }}</span></td><td><div class="rate-actions"><button class="btn btn-outline btn-sm" type="button" @click="openDialog(rate, 'view')"><Eye :size="15" /> View</button><button class="btn btn-outline btn-sm" type="button" @click="openDialog(rate, 'edit')"><Pencil :size="15" /> Edit</button><button class="icon-btn danger-action" type="button" title="Delete rate" :aria-label="'Delete rate for ' + (rate.investigation?.name || 'investigation')" @click="deleteRate(rate)"><Trash2 :size="16" /></button></div></td></tr>
       </tbody></table></div>
@@ -15,7 +15,7 @@
       <form @submit.prevent="saveRate"><div class="dialog-body">
         <div class="field"><label for="rate-investigation">Investigation <span class="required">*</span></label><select id="rate-investigation" v-model.number="form.investigation_id" class="input" :class="{ 'input-invalid': fieldErrors.investigation_id }" :disabled="readOnly" required :aria-invalid="Boolean(fieldErrors.investigation_id)" :aria-describedby="fieldErrors.investigation_id ? 'rate-investigation-error' : undefined"><option value="" disabled>Select an investigation</option><option v-for="investigation in availableInvestigations" :key="investigation.id" :value="investigation.id">{{ investigation.name }}</option></select><small v-if="fieldErrors.investigation_id" id="rate-investigation-error" class="field-error" role="alert">{{ fieldErrors.investigation_id }}</small></div>
         <div class="field"><label for="rate-amount">Commission amount (BDT) <span class="required">*</span></label><input id="rate-amount" v-model="form.commission_amount" class="input" :class="{ 'input-invalid': fieldErrors.commission_amount }" type="number" min="0" max="99999999.99" step="0.01" inputmode="decimal" :readonly="readOnly" required :aria-invalid="Boolean(fieldErrors.commission_amount)" :aria-describedby="fieldErrors.commission_amount ? 'rate-amount-error' : undefined" /><small v-if="fieldErrors.commission_amount" id="rate-amount-error" class="field-error" role="alert">{{ fieldErrors.commission_amount }}</small></div>
-        <label class="active-option"><input v-model="form.is_active" type="checkbox" :disabled="readOnly" /> <span>Rate is active <span class="required">*</span></span></label><small v-if="fieldErrors.is_active" class="field-error" role="alert">{{ fieldErrors.is_active }}</small><p class="rate-help">Investigations without an active rate receive BDT 0 technician commission.</p>
+        <label class="active-option"><input v-model="form.is_active" type="checkbox" :disabled="readOnly" /> <span>Rate is active <span class="required">*</span></span></label><small v-if="fieldErrors.is_active" class="field-error" role="alert">{{ fieldErrors.is_active }}</small><p class="rate-help">Investigations without an active rate receive BDT 0 optometrist commission.</p>
       </div><footer class="dialog-actions"><button class="btn btn-outline" type="button" :disabled="saving" @click="closeDialog">{{ readOnly ? 'Close' : 'Cancel' }}</button><button v-if="!readOnly" class="btn btn-primary" type="submit" :disabled="saving">{{ saving ? 'Saving...' : editingRate ? 'Save Changes' : 'Create Rate' }}</button></footer></form>
     </section></div></Teleport>
   </section>
@@ -47,8 +47,8 @@ const availableInvestigations = computed(() => {
   return investigations.value.filter((investigation) => !usedIds.has(Number(investigation.id)) || Number(investigation.id) === Number(form.investigation_id))
 })
 const readOnly = computed(() => dialogMode.value === 'view')
-const dialogTitle = computed(() => readOnly.value ? 'View Technician Commission Rate' : editingRate.value ? 'Edit Technician Commission Rate' : 'Create Technician Commission Rate')
-const dialogDescription = computed(() => readOnly.value ? 'Review the investigation commission rate.' : 'Choose an investigation and set its technician commission.')
+const dialogTitle = computed(() => readOnly.value ? 'View Optometrist Commission Rate' : editingRate.value ? 'Edit Optometrist Commission Rate' : 'Create Optometrist Commission Rate')
+const dialogDescription = computed(() => readOnly.value ? 'Review the investigation commission rate.' : 'Choose an investigation and set its optometrist commission.')
 function formatAmount(value) { return new Intl.NumberFormat('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0)) }
 async function loadData() {
   loading.value = true; pageError.value = ''
@@ -57,7 +57,7 @@ async function loadData() {
     rates.value = rateResponse.data.data; investigations.value = investigationResponse.data.data
   } catch (error) {
     const status = error.response?.status
-    pageError.value = status === 401 ? 'Your session has expired. Sign in again and reload this page.' : status === 403 ? 'Your account is not authorized to manage technician commission rates.' : status ? 'Technician commission rates could not be loaded (HTTP ' + status + '). Select Try again.' : 'The API did not respond. Check that Laravel is running, then select Try again.'
+    pageError.value = status === 401 ? 'Your session has expired. Sign in again and reload this page.' : status === 403 ? 'Your account is not authorized to manage optometrist commission rates.' : status ? 'Optometrist commission rates could not be loaded (HTTP ' + status + '). Select Try again.' : 'The API did not respond. Check that Laravel is running, then select Try again.'
   } finally { loading.value = false }
 }
 function resetForm() { form.investigation_id = ''; form.commission_amount = ''; form.is_active = true }
@@ -67,7 +67,7 @@ async function openDialog(rate = null, mode = 'create') {
     try {
       const response = await api.get('/admin/technician-commission-rates/' + rate.id)
       editingRate.value = response.data.data; form.investigation_id = response.data.data.investigation_id; form.commission_amount = response.data.data.commission_amount; form.is_active = Boolean(response.data.data.is_active)
-    } catch { toast.error('The technician commission rate could not be loaded.'); return }
+    } catch { toast.error('The optometrist commission rate could not be loaded.'); return }
   }
   dialogOpen.value = true
 }
@@ -76,19 +76,19 @@ async function saveRate() {
   fieldErrors.value = {}; saving.value = true
   const payload = { investigation_id: Number(form.investigation_id), commission_amount: form.commission_amount, is_active: form.is_active }
   try {
-    if (editingRate.value) { await api.put('/admin/technician-commission-rates/' + editingRate.value.id, payload); toast.success('Technician commission rate updated successfully.') }
-    else { await api.post('/admin/technician-commission-rates', payload); toast.success('Technician commission rate created successfully.') }
+    if (editingRate.value) { await api.put('/admin/technician-commission-rates/' + editingRate.value.id, payload); toast.success('Optometrist commission rate updated successfully.') }
+    else { await api.post('/admin/technician-commission-rates', payload); toast.success('Optometrist commission rate created successfully.') }
     dialogOpen.value = false; await loadData()
   } catch (error) {
     const response = error.response?.data
     if (response?.errors) fieldErrors.value = Object.fromEntries(Object.entries(response.errors).map(([key, messages]) => [key, messages[0]]))
-    else toast.error(response?.message || 'The technician commission rate could not be saved.')
+    else toast.error(response?.message || 'The optometrist commission rate could not be saved.')
   } finally { saving.value = false }
 }
 async function deleteRate(rate) {
-  if (!window.confirm('Delete the technician commission rate for "' + (rate.investigation?.name || 'this investigation') + '"?')) return
-  try { await api.delete('/admin/technician-commission-rates/' + rate.id); toast.success('Technician commission rate deleted successfully.'); await loadData() }
-  catch (error) { toast.error(error.response?.data?.message || 'The technician commission rate could not be deleted.') }
+  if (!window.confirm('Delete the optometrist commission rate for "' + (rate.investigation?.name || 'this investigation') + '"?')) return
+  try { await api.delete('/admin/technician-commission-rates/' + rate.id); toast.success('Optometrist commission rate deleted successfully.'); await loadData() }
+  catch (error) { toast.error(error.response?.data?.message || 'The optometrist commission rate could not be deleted.') }
 }
 onMounted(loadData)
 </script>

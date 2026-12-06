@@ -10,6 +10,7 @@ export const useAuthStore = defineStore('auth', {
   getters: {
     isAuthenticated: (state) => !!state.token && !!state.user,
     role: (state) => state.user?.roles?.[0] || null,
+    roleKey: (state) => String(state.user?.roles?.[0] || '').trim().toLowerCase(),
     roles: (state) => state.user?.roles || [],
     permissions: (state) => state.user?.permissions || [],
 
@@ -20,7 +21,8 @@ export const useAuthStore = defineStore('auth', {
           admin: '/admin/dashboard',
           staff: '/staff/appointments',
           doctor: '/doctor/dashboard',
-        }[this.role] || '/dashboard'
+          optometrist: '/optometrist/investigation-tasks',
+        }[this.roleKey] || '/dashboard'
       )
     },
   },
@@ -59,7 +61,7 @@ export const useAuthStore = defineStore('auth', {
 
     /** Check whether the user has one of the specified roles. */
     hasRole(...roles) {
-      return roles.includes(this.role)
+      return roles.some((role) => String(role).trim().toLowerCase() === this.roleKey)
     },
 
     /** Check whether the user has every specified permission. */

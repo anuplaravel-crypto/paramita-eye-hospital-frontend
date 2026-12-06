@@ -95,6 +95,10 @@
         <span>Total agent commission</span>
         <strong>{{ formatAmount(dailySummary.total_agent_commission) }}</strong>
       </article>
+      <article class="daily-summary-card doctor-commission-summary-card">
+        <span>Total doctor commission</span>
+        <strong>{{ formatAmount(dailySummary.total_doctor_commission) }}</strong>
+      </article>
       <article class="daily-summary-card customer-discount-summary-card">
         <span>Customer request discount</span>
         <strong>{{ formatAmount(dailySummary.total_customer_requested_discount) }}</strong>
@@ -237,6 +241,7 @@
                         <div class="view-detail"><span>Agent commission</span><strong>{{ formatAmount(item.agent_commission) }}</strong></div>
                         <div class="view-detail"><span>Discount(Req)</span><strong>{{ formatAmount(item.customer_requested_discount) }}</strong></div>
                         <div class="view-detail"><span>Investigation done by</span><strong>{{ technicianNameFor(item) }}</strong></div>
+                        <div v-if="item.remarks" class="view-detail view-detail-wide"><span>Remarks</span><strong>{{ item.remarks }}</strong></div>
                       </div>
                     </article>
                   </div>
@@ -513,6 +518,10 @@
                     />
                     <small v-if="itemError(index, 'customer_requested_discount')" class="field-error">{{ itemError(index, 'customer_requested_discount') }}</small>
                   </div>
+                  <div class="field item-remarks-field">
+                    <label :for="'item-remarks-' + index">Remarks</label>
+                    <textarea :id="'item-remarks-' + index" v-model.trim="item.remarks" class="input" rows="2" maxlength="5000" placeholder="Enter remarks for this investigation" :disabled="readOnly"></textarea>
+                  </div>
                 </div>
               </article>
 
@@ -642,6 +651,7 @@ const summaryError = ref('')
 const dailySummary = ref({
   total_investigation_collection: '0.00',
   total_agent_commission: '0.00',
+  total_doctor_commission: '0.00',
   total_customer_requested_discount: '0.00',
   cash_in_hand: '0.00',
   total_investigation_count: 0,
@@ -814,6 +824,7 @@ function makeItem(item = {}, number = nextItemNumber++) {
     originalPrice: item.price ?? null,
     discount: item.discount ?? 0,
     customer_requested_discount: item.customer_requested_discount ?? 0,
+    remarks: item.remarks ?? '',
     agent_commission: item.agent_commission ?? '',
     doctor_commission: item.doctor_commission ?? '',
     investigation_done_by_user_id: item.investigation_done_by_user_id ?? defaultTechnicianId(),
@@ -909,7 +920,7 @@ async function loadData() {
     moneyHeader.value = (headerResponse.data.data || []).find((setting) => setting.document_type === 'investigation' && setting.is_active) || {}
     const activeUsers = userResponse.data.data.filter((user) => user.is_active)
     doctors.value = userResponse.data.data.filter((user) => user.role?.name?.toLowerCase() === 'doctor')
-    technicians.value = activeUsers.filter((user) => ['technishian', 'technician'].includes(user.role?.name?.toLowerCase()))
+    technicians.value = activeUsers.filter((user) => ['technishian', 'technician', 'optometrist'].includes(user.role?.name?.trim().toLowerCase()))
     if (dialogOpen.value && !editingReceipt.value) {
       form.items.forEach((item) => {
         if (!item.investigation_done_by_user_id) item.investigation_done_by_user_id = defaultTechnicianId()
@@ -1019,6 +1030,7 @@ async function loadDailySummary() {
     dailySummary.value = {
       total_investigation_collection: '0.00',
       total_agent_commission: '0.00',
+      total_doctor_commission: '0.00',
       total_customer_requested_discount: '0.00',
       cash_in_hand: '0.00',
       total_investigation_count: 0,
@@ -1129,6 +1141,7 @@ async function saveReceipt() {
       investigation_order_item_id: item.investigation_order_item_id ? Number(item.investigation_order_item_id) : null,
       discount: item.discount === '' ? 0 : Number(item.discount),
       customer_requested_discount: item.customer_requested_discount === '' ? 0 : Number(item.customer_requested_discount),
+      remarks: item.remarks?.trim() || null,
       agent_commission: item.agent_commission === '' ? null : Number(item.agent_commission),
       doctor_commission: form.investigation_type === 'outdoor' && item.doctor_commission !== '' ? Number(item.doctor_commission) : null,
       investigation_done_by_user_id: item.investigation_done_by_user_id ? Number(item.investigation_done_by_user_id) : null,
@@ -1347,12 +1360,13 @@ onMounted(loadData)
 .date-filter input { width: 145px; }
 .receipt-investigation-filter { width: auto; min-width: 205px; }
 .receipt-type-filter { width: auto; min-width: 145px; }
-.daily-summary-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin: 0 0 18px; }
+.daily-summary-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; margin: 0 0 18px; }
 .daily-summary-card { display: flex; min-height: 98px; flex-direction: column; justify-content: center; gap: 8px; padding: 17px 20px; border: 1px solid var(--border); border-radius: 17px; background: #fff; box-shadow: 0 5px 16px rgba(27, 42, 74, .045); }
 .daily-summary-card > span { color: var(--muted); font-size: 12px; font-weight: 600; }
 .daily-summary-card > strong { color: #172033; font-size: 22px; line-height: 1.15; }
 .daily-summary-card > small { color: var(--muted); font-size: 11px; }
 .commission-summary-card { border-left: 4px solid #f59e0b; }
+.doctor-commission-summary-card { border-left: 4px solid #6366f1; }
 .customer-discount-summary-card { border-left: 4px solid #6366f1; }
 .cash-summary-card { border-left: 4px solid #10b981; }
 .cash-summary-card > strong { color: #059669; }
@@ -1437,6 +1451,8 @@ onMounted(loadData)
 .view-item-fee { display: grid; justify-items: end; gap: 2px; flex: 0 0 auto; }
 .view-item-fee strong { color: #4f46e5; font-size: 14px; }
 .view-item-details { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px 18px; padding-top: 12px; }
+.view-item-details .view-detail-wide { grid-column: 1 / -1; }
+.view-detail-wide strong { white-space: pre-wrap; }
 .view-totals { display: grid; gap: 0; padding: 7px 18px; border: 1px solid var(--border); border-radius: 16px; background: #fff; }
 .view-total-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 2px; border-bottom: 1px solid #edf0f5; color: #526078; font-size: 12px; }
 .view-total-row strong { color: #172033; font-size: 13px; }
@@ -1469,6 +1485,7 @@ onMounted(loadData)
 .item-panel-head h4 { font-size: 13px; }
 .item-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px 16px; }
 .item-fields .field { min-width: 0; }
+.item-fields .item-remarks-field { grid-column: 1 / -1; }
 .readonly-price { background: #f8fafc; color: #475569; }
 .checkbox-field { display: flex; align-items: center; gap: 8px; align-self: center; min-height: 40px; color: #334155; font-size: 13px; }
 .checkbox-field input { accent-color: var(--primary); }

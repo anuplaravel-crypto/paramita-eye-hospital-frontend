@@ -3,12 +3,15 @@
     <header class="page-heading"><div><h1>My Investigation Tasks</h1><p>Review assigned investigations and prepare their reports.</p></div><button class="btn btn-outline" type="button" :disabled="loading" @click="loadTasks">Refresh</button></header>
     <section class="task-toolbar card">
       <label class="task-search"><Search :size="18" aria-hidden="true" /><input v-model="search" type="search" placeholder="Search patient, receipt, or investigation" aria-label="Search investigation tasks" /></label>
+      <label class="filter-label"><span>From date</span><input v-model="fromDate" class="input" type="date" aria-label="Filter tasks from date" /></label>
+      <label class="filter-label"><span>To date</span><input v-model="toDate" class="input" type="date" aria-label="Filter tasks to date" /></label>
       <label class="filter-label"><span>Report status</span><select v-model="statusFilter" class="input" aria-label="Filter tasks by report status"><option value="all">All statuses</option><option value="pending">Pending</option><option value="draft">Draft</option><option value="submitted">Submitted</option></select></label><span class="task-count">{{ filteredTasks.length }} tasks</span>
     </section>
+    <div v-if="dateRangeError" class="page-error" role="alert">{{ dateRangeError }}</div>
     <div v-if="error" class="page-error" role="alert"><span>{{ error }}</span><button class="btn btn-outline btn-sm" type="button" @click="loadTasks">Try again</button></div>
     <section class="card task-table-card" aria-label="Assigned investigation tasks" :aria-busy="loading">
       <div v-if="loading" class="empty" role="status">Loading investigation tasks...</div>
-      <div v-else-if="!filteredTasks.length" class="empty"><FlaskConical :size="30" /><h3>{{ tasks.length ? 'No matching tasks' : 'No investigation tasks assigned' }}</h3><p>{{ tasks.length ? 'Try a different search or status.' : 'Assigned, paid investigations will appear here.' }}</p></div>
+      <div v-else-if="!filteredTasks.length" class="empty"><FlaskConical :size="30" /><h3>{{ tasks.length ? 'No matching tasks' : 'No investigation tasks assigned' }}</h3><p>{{ tasks.length ? 'Try a different search, status, or date range.' : 'Assigned, paid investigations will appear here.' }}</p></div>
       <div v-else class="table-wrap"><table class="table task-table"><thead><tr><th>Patient</th><th>Investigation</th><th>Receipt / appointment</th><th>Date</th><th>Report status</th><th class="actions-heading">Action</th></tr></thead><tbody>
         <tr v-for="task in filteredTasks" :key="task.id">
           <td><strong>{{ task.patient_name || '—' }}</strong><small>{{ task.contact_number || 'No phone' }}</small></td>
@@ -45,15 +48,23 @@ const savingStatus = ref('')
 const error = ref('')
 const search = ref('')
 const statusFilter = ref('all')
+const fromDate = ref('')
+const toDate = ref('')
 const activeTask = ref(null)
 const validationErrors = ref({})
 const form = reactive({ findings: '', impression: '' })
+const dateRangeError = computed(() => fromDate.value && toDate.value && fromDate.value > toDate.value
+  ? 'From date must be on or before the to date.'
+  : '')
 const filteredTasks = computed(() => {
   const query = search.value.trim().toLowerCase()
   return tasks.value.filter((task) => {
+    if (dateRangeError.value) return false
     const statusMatches = statusFilter.value === 'all' || task.report_status === statusFilter.value
+    const receiptDate = task.receipt_date || ''
+    const dateMatches = (!fromDate.value || receiptDate >= fromDate.value) && (!toDate.value || receiptDate <= toDate.value)
     const text = [task.patient_name, task.contact_number, task.investigation_name, task.receipt_number, task.appointment_serial_number].filter(Boolean).join(' ').toLowerCase()
-    return statusMatches && (!query || text.includes(query))
+    return statusMatches && dateMatches && (!query || text.includes(query))
   })
 })
 const isSubmitted = computed(() => activeTask.value?.report_status === 'submitted')
@@ -77,7 +88,7 @@ function formatDateTime(value) {
 async function loadTasks() {
   loading.value = true
   error.value = ''
-  try { const { data } = await api.get('/technician/investigation-tasks'); tasks.value = data.data || [] }
+  try { const { data } = await api.get('/optometrist/investigation-tasks'); tasks.value = data.data || [] }
   catch (exception) { error.value = exception.response?.data?.message || 'Investigation tasks could not be loaded.' }
   finally { loading.value = false }
 }
@@ -90,7 +101,7 @@ async function saveReport(status) {
   saving.value = true
   savingStatus.value = status
   try {
-    const { data } = await api.put('/technician/investigation-tasks/' + activeTask.value.id + '/report', { findings: form.findings, impression: form.impression, status })
+    const { data } = await api.put('/optometrist/investigation-tasks/' + activeTask.value.id + '/report', { findings: form.findings, impression: form.impression, status })
     const updatedTask = data.data
     const index = tasks.value.findIndex((task) => task.id === updatedTask.id)
     if (index !== -1) tasks.value[index] = updatedTask
@@ -108,5 +119,5 @@ async function saveReport(status) {
 onMounted(loadTasks)
 </script>
 <style scoped>
-.technician-page{display:grid;gap:18px}.page-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}.page-heading h1{margin:0;font-size:24px}.page-heading p{margin:6px 0 0;color:var(--text-muted,#64748b)}.task-toolbar{display:flex;align-items:end;gap:16px;padding:16px}.task-search{display:flex;align-items:center;gap:10px;flex:1;min-width:220px;padding:0 12px;height:44px;border:1px solid #dbe4f0;border-radius:12px;color:#718096;background:#fff}.task-search input{width:100%;border:0;outline:0;color:#1e293b;background:transparent}.filter-label{display:grid;gap:6px;min-width:180px;color:#53627a;font-size:12px;font-weight:700}.task-count{margin:0 0 12px auto;color:#64748b;font-size:13px;white-space:nowrap}.task-table-card{overflow:hidden}.task-table td strong,.task-table td small{display:block}.task-table td small{margin-top:4px;color:#718096;font-size:12px}.actions-cell{text-align:right;white-space:nowrap}.status-pill{display:inline-flex;padding:6px 10px;border-radius:999px;font-size:12px;font-weight:700}.status-pending{background:#fff7e6;color:#a16207}.status-draft{background:#eef2ff;color:#4f46e5}.status-submitted{background:#ecfdf5;color:#047857}.modal-backdrop{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;padding:20px;background:rgb(15 23 42 / 55%)}.report-modal{display:flex;flex-direction:column;width:min(760px,100%);max-height:min(90vh,900px);overflow:hidden;border-radius:18px;background:#fff;box-shadow:0 24px 70px rgb(15 23 42 / 25%)}.modal-header,.modal-footer{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 22px;border-bottom:1px solid #e5eaf2}.modal-header h2{margin:0;font-size:20px}.modal-header p{margin:5px 0 0;color:#64748b;font-size:13px}.modal-footer{justify-content:flex-end;border-top:1px solid #e5eaf2;border-bottom:0}.icon-button{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:12px;background:#f1f5f9;color:#475569;cursor:pointer}.modal-body{display:grid;gap:18px;overflow:auto;padding:22px}.report-context{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:14px;border-radius:12px;background:#f8fafc}.report-context span,.report-context small,.report-context strong{display:block}.report-context small,.field-hint{color:#64748b;font-size:12px}.report-context strong{margin-top:4px;font-size:13px}.form-field{display:grid;gap:7px;color:#475569;font-size:13px;font-weight:700}.form-field textarea{width:100%;min-height:100px;box-sizing:border-box;resize:vertical;border:1px solid #dbe4f0;border-radius:12px;padding:12px;color:#1e293b;font:inherit;font-weight:400;line-height:1.55}.form-field textarea:focus{outline:2px solid #c7d2fe;border-color:#6366f1}.form-field textarea[readonly]{background:#f8fafc}.required-mark{color:#dc2626}.field-error{color:#dc2626;font-size:12px}.report-meta{display:flex;justify-content:space-between;gap:12px;color:#64748b;font-size:12px}@media(max-width:720px){.page-heading,.task-toolbar{align-items:stretch;flex-direction:column}.task-count{margin:0}.report-context{grid-template-columns:1fr}.modal-footer{flex-wrap:wrap}}
+.technician-page{display:grid;gap:18px}.page-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}.page-heading h1{margin:0;font-size:24px}.page-heading p{margin:6px 0 0;color:var(--text-muted,#64748b)}.task-toolbar{display:grid;grid-template-columns:minmax(220px,1.5fr) repeat(2,minmax(145px,.9fr)) minmax(165px,1fr) auto;align-items:end;gap:14px;padding:16px}.task-search{display:flex;align-items:center;gap:10px;min-width:0;padding:0 12px;height:44px;border:1px solid #dbe4f0;border-radius:12px;color:#718096;background:#fff}.task-search input{width:100%;min-width:0;border:0;outline:0;color:#1e293b;background:transparent}.filter-label{display:grid;gap:6px;min-width:0;color:#53627a;font-size:12px;font-weight:700}.task-count{margin:0 0 12px auto;color:#64748b;font-size:13px;white-space:nowrap}.task-table-card{overflow:hidden}.task-table td strong,.task-table td small{display:block}.task-table td small{margin-top:4px;color:#718096;font-size:12px}.actions-cell{text-align:right;white-space:nowrap}.status-pill{display:inline-flex;padding:6px 10px;border-radius:999px;font-size:12px;font-weight:700}.status-pending{background:#fff7e6;color:#a16207}.status-draft{background:#eef2ff;color:#4f46e5}.status-submitted{background:#ecfdf5;color:#047857}.modal-backdrop{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;padding:20px;background:rgb(15 23 42 / 55%)}.report-modal{display:flex;flex-direction:column;width:min(760px,100%);max-height:min(90vh,900px);overflow:hidden;border-radius:18px;background:#fff;box-shadow:0 24px 70px rgb(15 23 42 / 25%)}.modal-header,.modal-footer{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 22px;border-bottom:1px solid #e5eaf2}.modal-header h2{margin:0;font-size:20px}.modal-header p{margin:5px 0 0;color:#64748b;font-size:13px}.modal-footer{justify-content:flex-end;border-top:1px solid #e5eaf2;border-bottom:0}.icon-button{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:12px;background:#f1f5f9;color:#475569;cursor:pointer}.modal-body{display:grid;gap:18px;overflow:auto;padding:22px}.report-context{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:14px;border-radius:12px;background:#f8fafc}.report-context span,.report-context small,.report-context strong{display:block}.report-context small,.field-hint{color:#64748b;font-size:12px}.report-context strong{margin-top:4px;font-size:13px}.form-field{display:grid;gap:7px;color:#475569;font-size:13px;font-weight:700}.form-field textarea{width:100%;min-height:100px;box-sizing:border-box;resize:vertical;border:1px solid #dbe4f0;border-radius:12px;padding:12px;color:#1e293b;font:inherit;font-weight:400;line-height:1.55}.form-field textarea:focus{outline:2px solid #c7d2fe;border-color:#6366f1}.form-field textarea[readonly]{background:#f8fafc}.required-mark{color:#dc2626}.field-error{color:#dc2626;font-size:12px}.report-meta{display:flex;justify-content:space-between;gap:12px;color:#64748b;font-size:12px}@media(max-width:980px){.task-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}.task-search{grid-column:1/-1}.task-count{justify-self:end;margin-bottom:12px}}@media(max-width:720px){.page-heading,.task-toolbar{align-items:stretch}.task-toolbar{grid-template-columns:1fr}.task-search{grid-column:auto}.task-count{justify-self:start;margin:0}.page-heading{flex-direction:column}.report-context{grid-template-columns:1fr}.modal-footer{flex-wrap:wrap}}
 </style>

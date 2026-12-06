@@ -1,6 +1,6 @@
 <template>
   <section>
-    <header class="page-head"><div><h1 class="page-title">Technician Commissions</h1><p class="page-sub">Review investigation commissions and record technician payments.</p></div></header>
+    <header class="page-head"><div><h1 class="page-title">{{ isTechnicianView ? 'My Commissions' : 'Optometrist Commissions' }}</h1><p class="page-sub">{{ isTechnicianView ? 'Review your investigation commissions and payment status.' : 'Review investigation commissions and record Optometrist payments.' }}</p></div></header>
 
     <div class="commission-summary">
       <article class="summary-card pending-card"><span>Unpaid commissions</span><strong>BDT {{ formatAmount(pendingTotal) }}</strong><small>{{ pendingCount }} items awaiting payment</small></article>
@@ -9,7 +9,7 @@
     </div>
 
     <div class="toolbar commission-toolbar">
-      <label class="search-inline"><Search :size="17" /><input v-model="search" type="search" placeholder="Search technician, receipt, or investigation..." aria-label="Search technician commissions" /></label>
+      <label class="search-inline"><Search :size="17" /><input v-model="search" type="search" :placeholder="isTechnicianView ? 'Search receipt or investigation...' : 'Search technician, receipt, or investigation...'" aria-label="Search technician commissions" /></label>
       <select v-model="statusFilter" class="input status-filter" aria-label="Filter commissions by payment status"><option value="all">All statuses</option><option value="pending">Unpaid</option><option value="paid">Paid</option><option value="not_applicable">No commission</option></select>
       <label class="commission-date-filter"><span>From date</span><input v-model="fromDate" class="input date-filter" type="date" aria-label="Filter commissions from date" /></label>
       <label class="commission-date-filter"><span>To date</span><input v-model="toDate" class="input date-filter" type="date" aria-label="Filter commissions to date" /></label>
@@ -28,26 +28,26 @@
           <th :aria-sort="sortAria('receipt_number')"><button class="sort-button" type="button" @click="toggleSort('receipt_number')">Receipt No <span class="sort-indicator" aria-hidden="true">{{ sortIndicator('receipt_number') }}</span></button></th>
           <th :aria-sort="sortAria('patient')"><button class="sort-button" type="button" @click="toggleSort('patient')">Patient <span class="sort-indicator" aria-hidden="true">{{ sortIndicator('patient') }}</span></button></th>
           <th :aria-sort="sortAria('investigation')"><button class="sort-button" type="button" @click="toggleSort('investigation')">Investigation <span class="sort-indicator" aria-hidden="true">{{ sortIndicator('investigation') }}</span></button></th>
-          <th :aria-sort="sortAria('technician')"><button class="sort-button" type="button" @click="toggleSort('technician')">Technician <span class="sort-indicator" aria-hidden="true">{{ sortIndicator('technician') }}</span></button></th>
+          <th v-if="!isTechnicianView" :aria-sort="sortAria('technician')"><button class="sort-button" type="button" @click="toggleSort('technician')">Technician <span class="sort-indicator" aria-hidden="true">{{ sortIndicator('technician') }}</span></button></th>
           <th :aria-sort="sortAria('discount')"><button class="sort-button" type="button" @click="toggleSort('discount')">Discount <span class="sort-indicator" aria-hidden="true">{{ sortIndicator('discount') }}</span></button></th>
           <th :aria-sort="sortAria('commission')"><button class="sort-button" type="button" @click="toggleSort('commission')">Commission <span class="sort-indicator" aria-hidden="true">{{ sortIndicator('commission') }}</span></button></th>
           <th :aria-sort="sortAria('status')"><button class="sort-button" type="button" @click="toggleSort('status')">Status <span class="sort-indicator" aria-hidden="true">{{ sortIndicator('status') }}</span></button></th>
-          <th class="actions-heading">Action</th>
+          <th class="actions-heading">{{ isTechnicianView ? 'Details' : 'Action' }}</th>
         </tr></thead><tbody><tr v-for="(receipt, index) in sortedReceiptGroups" :key="receipt.id">
-          <td>{{ index + 1 }}</td><td>{{ formatDate(receipt.receipt?.receipt_date) }}</td><td><strong>{{ receipt.receipt?.receipt_number || '—' }}</strong></td><td>{{ capitalizeWords(receipt.receipt?.patient_name) || '—' }}</td><td class="investigation-summary">{{ receipt.investigationSummary }}</td><td>{{ receipt.technicianSummary }}</td><td>{{ formatAmount(receipt.discountTotal) }}</td><td class="commission-amount">{{ formatAmount(receipt.commissionTotal) }}</td>
+          <td>{{ index + 1 }}</td><td>{{ formatDate(receipt.receipt?.receipt_date) }}</td><td><strong>{{ receipt.receipt?.receipt_number || '—' }}</strong></td><td>{{ capitalizeWords(receipt.receipt?.patient_name) || '—' }}</td><td class="investigation-summary">{{ receipt.investigationSummary }}</td><td v-if="!isTechnicianView">{{ receipt.technicianSummary }}</td><td>{{ formatAmount(receipt.discountTotal) }}</td><td class="commission-amount">{{ formatAmount(receipt.commissionTotal) }}</td>
           <td><span class="status-pill" :class="statusClass(receipt.status)">{{ statusLabel(receipt.status) }}</span></td>
-          <td class="action-cell"><button class="btn btn-outline btn-sm" type="button" @click="openReceiptDialog(receipt)"><Eye :size="14" /> View</button><button v-if="hasPendingPayment(receipt.id)" class="btn btn-primary btn-sm" type="button" @click="openReceiptPayment(receipt)"><Check :size="14" /> Mark Paid</button></td>
+          <td class="action-cell"><button class="btn btn-outline btn-sm" type="button" @click="openReceiptDialog(receipt)"><Eye :size="14" /> View</button><button v-if="!isTechnicianView && hasPendingPayment(receipt.id)" class="btn btn-primary btn-sm" type="button" @click="openReceiptPayment(receipt)"><Check :size="14" /> Mark Paid</button></td>
         </tr></tbody></table></div>
     </div>
 
     <Teleport to="body"><div v-if="receiptDialogOpen && selectedReceipt" class="dialog-backdrop receipt-details-backdrop" @click.self="closeReceiptDialog"><section class="receipt-details-dialog card" role="dialog" aria-modal="true" aria-labelledby="receipt-details-title">
       <header class="dialog-head"><div><h2 id="receipt-details-title">Investigation Commission Details</h2><p>Receipt {{ selectedReceipt.receipt?.receipt_number || '' }} · {{ formatDate(selectedReceipt.receipt?.receipt_date) }}</p></div><button class="icon-btn" type="button" aria-label="Close receipt details" @click="closeReceiptDialog"><X :size="18" /></button></header>
       <div class="dialog-body"><div class="receipt-patient-summary"><div><span>Patient</span><strong>{{ capitalizeWords(selectedReceipt.receipt?.patient_name) || '—' }}</strong></div><div><span>Patient contact number</span><strong>{{ selectedReceipt.receipt?.contact_number || '—' }}</strong></div><div><span>Doctor name</span><strong>{{ doctorNameLoading ? 'Loading...' : selectedDoctorName || selectedReceipt.receipt?.doctor_name || '—' }}</strong></div><div><span>Receipt date</span><strong>{{ formatDate(selectedReceipt.receipt?.receipt_date) }}</strong></div><div><span>Receipt number</span><strong>{{ selectedReceipt.receipt?.receipt_number || '—' }}</strong></div></div>
-        <div class="receipt-detail-table-wrap"><table class="table receipt-detail-table"><thead><tr><th>Investigation</th><th>Technician</th><th>Commission</th><th>Status</th><th>Paid date</th></tr></thead><tbody><tr v-for="commission in selectedReceipt.items" :key="commission.id"><td>{{ commission.investigation_name }}</td><td>{{ commission.technician_name || '—' }}</td><td class="commission-amount">{{ formatAmount(commission.commission_amount) }} <small>BDT</small></td><td><span class="status-pill" :class="statusClass(commission.status)">{{ statusLabel(commission.status) }}</span></td><td>{{ commission.paid_at ? formatDate(commission.paid_at) : '—' }}</td></tr></tbody></table></div>
-      </div><footer class="dialog-actions"><button class="btn btn-outline" type="button" @click="closeReceiptDialog">Close</button><button v-if="selectedReceipt.pendingCommissionTotal > 0" class="btn btn-primary" type="button" @click="openPayDialog(selectedReceipt)"><Check :size="14" /> Mark Full Receipt Paid</button></footer>
+        <div class="receipt-detail-table-wrap"><table class="table receipt-detail-table"><thead><tr><th>Investigation</th><th v-if="!isTechnicianView">Technician</th><th>Commission</th><th>Status</th><th>Paid date</th></tr></thead><tbody><tr v-for="commission in selectedReceipt.items" :key="commission.id"><td>{{ commission.investigation_name }}</td><td v-if="!isTechnicianView">{{ commission.technician_name || '—' }}</td><td class="commission-amount">{{ formatAmount(commission.commission_amount) }} <small>BDT</small></td><td><span class="status-pill" :class="statusClass(commission.status)">{{ statusLabel(commission.status) }}</span></td><td>{{ commission.paid_at ? formatDate(commission.paid_at) : '—' }}</td></tr></tbody></table></div>
+      </div><footer class="dialog-actions"><button class="btn btn-outline" type="button" @click="closeReceiptDialog">Close</button><button v-if="!isTechnicianView && selectedReceipt.pendingCommissionTotal > 0" class="btn btn-primary" type="button" @click="openPayDialog(selectedReceipt)"><Check :size="14" /> Mark Full Receipt Paid</button></footer>
     </section></div></Teleport>
 
-    <Teleport to="body"><div v-if="dialogOpen" class="dialog-backdrop pay-dialog-backdrop" @click.self="closeDialog"><section class="pay-dialog card" role="dialog" aria-modal="true" aria-labelledby="pay-dialog-title">
+    <Teleport to="body"><div v-if="!isTechnicianView && dialogOpen" class="dialog-backdrop pay-dialog-backdrop" @click.self="closeDialog"><section class="pay-dialog card" role="dialog" aria-modal="true" aria-labelledby="pay-dialog-title">
       <header class="dialog-head"><div><h2 id="pay-dialog-title">Record Technician Payment</h2><p>Confirm full payment of the outstanding technician commissions for this receipt.</p></div><button class="icon-btn" type="button" aria-label="Close payment dialog" @click="closeDialog"><X :size="18" /></button></header>
       <form @submit.prevent="markPaid"><div class="dialog-body">
         <div v-if="selectedPaymentReceipt" class="payment-preview"><div><span>Technician(s)</span><strong>{{ selectedPaymentReceipt.pendingTechnicianSummary }}</strong></div><div><span>Investigation(s)</span><strong>{{ selectedPaymentReceipt.pendingInvestigationSummary }}</strong></div><div><span>Receipt No</span><strong>{{ selectedPaymentReceipt.receipt?.receipt_number || '—' }}</strong></div><div><span>Full payment amount</span><strong class="payment-amount">BDT {{ formatAmount(selectedPaymentReceipt.pendingCommissionTotal) }}</strong></div></div>
@@ -62,10 +62,13 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { Check, Eye, HandCoins, Search, X } from '@lucide/vue'
 import api from '../api/axios'
 
+const route = useRoute()
+const isTechnicianView = computed(() => route.name === 'optometrist.commissions')
 const commissions = ref([])
 const loading = ref(true)
 const saving = ref(false)
@@ -210,7 +213,7 @@ function statusClass(status) { return status === 'paid' ? 'status-paid' : status
 function currentDate() { const today = new Date(); return [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-') }
 async function loadCommissions() {
   loading.value = true; pageError.value = ''
-  try { const response = await api.get('/admin/technician-commissions'); commissions.value = response.data.data }
+  try { const response = await api.get(isTechnicianView.value ? '/optometrist/commissions' : '/admin/technician-commissions'); commissions.value = response.data.data }
   catch (error) { const status = error.response?.status; pageError.value = status === 401 ? 'Your session has expired. Sign in again and reload this page.' : status === 403 ? 'Your account is not authorized to view technician commissions.' : status ? 'Technician commissions could not be loaded (HTTP ' + status + '). Select Try again.' : 'The API did not respond. Check that Laravel is running, then select Try again.' }
   finally { loading.value = false }
 }
@@ -219,7 +222,7 @@ async function openReceiptDialog(receipt) {
   selectedDoctorName.value = receipt.receipt?.doctor_name || ''
   receiptDialogOpen.value = true
 
-  if (selectedDoctorName.value || !receipt.receipt?.id) return
+  if (isTechnicianView.value || selectedDoctorName.value || !receipt.receipt?.id) return
 
   const openedReceiptId = receipt.id
   doctorNameLoading.value = true
