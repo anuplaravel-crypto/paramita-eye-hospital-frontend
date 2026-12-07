@@ -1770,9 +1770,9 @@ function statusLabel(status) {
 .visit-tab-button { border: 0; background: transparent; cursor: pointer; font-family: inherit; }
 .visit-page-link.active { color: var(--primary); background: #f0efff; }
 .workspace-grid { display: grid; grid-template-columns: minmax(0, 1fr) 310px; align-items: start; gap: 17px; }
-.clinical-tab-workspace { grid-template-columns: minmax(0, 1fr) 320px; }
+.clinical-tab-workspace { grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; }
 .clinical-main-column { min-width: 0; }
-.clinical-review-column { position: sticky; top: 220px; max-height: calc(100vh - 238px); overflow-y: auto; padding-right: 4px; scrollbar-gutter: stable; }
+.clinical-review-column { position: sticky; top: 250px; max-height: calc(100vh - 268px); overflow-y: auto; padding-right: 4px; scrollbar-gutter: stable; }
 .workspace-card, .side-card { padding: 21px; }
 .surgery-advice-card { display: grid; gap: 4px; }
 .surgery-advice-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 2fr); gap: 14px; }
@@ -1855,8 +1855,10 @@ function statusLabel(status) {
 .medicine-row-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 13px; color: var(--text); font-size: 13px; }
 .medicine-fields { display: grid; gap: 12px; }
 .medicine-primary-fields { display: grid; grid-template-columns: minmax(220px, 2.2fr) minmax(82px, .8fr) minmax(145px, 1.1fr) minmax(100px, .9fr) minmax(100px, .9fr) minmax(90px, .8fr) minmax(200px, 1.5fr); gap: 12px; }
+.clinical-tab-workspace .medicine-primary-fields { grid-template-columns: minmax(0, 2.1fr) minmax(0, .85fr) minmax(0, 1.25fr) repeat(3, minmax(0, .95fr)); }
 .medicine-primary-fields > .field { min-width: 0; }
 .medicine-primary-fields > .meal-timing-field { min-width: 200px; }
+.clinical-tab-workspace .medicine-primary-fields > .meal-timing-field { min-width: 0; }
 .meal-timing-field select { padding-right: 26px; font-size: 12px; }
 .medicine-secondary-fields { display: grid; grid-template-columns: minmax(180px, .9fr) minmax(280px, 2fr); gap: 12px; }
 .medicine-name { min-width: 0; }
@@ -1967,7 +1969,7 @@ function statusLabel(status) {
 @media (max-width: 1080px) { .complaint-picker-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .complaint-picker-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1100px) { .visit-context-row { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 1080px) { .workspace-grid { grid-template-columns: minmax(0, 1fr) 275px; } .medicine-primary-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); } .medicine-name { grid-column: span 2; } }
+@media (max-width: 1080px) { .workspace-grid { grid-template-columns: minmax(0, 1fr) 275px; } .clinical-review-column { top: 350px; max-height: calc(100vh - 368px); } .medicine-primary-fields, .clinical-tab-workspace .medicine-primary-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); } .medicine-name { grid-column: span 2; } }
 @media (max-width: 760px) { .patient-banner { flex-wrap: wrap; } .patient-banner-detail { padding-left: 10px; } .patient-serial { margin-left: 0; text-align: left; } .workspace-grid { grid-template-columns: 1fr; } .side-column { grid-template-columns: 1fr; } .clinical-review-column { position: static; max-height: none; overflow: visible; padding-right: 0; } .patient-history-content { max-height: 55vh; } .surgery-advice-fields { grid-template-columns: 1fr; } .workspace-footer { position: static; align-items: stretch; flex-direction: column; } .workspace-footer > div { justify-content: flex-end; } }
 @media (max-width: 760px) { .investigation-edit-row { grid-template-columns: 1fr 1fr; } .investigation-edit-row .field:first-child { grid-column: 1 / -1; } .investigation-edit-actions { grid-column: 1 / -1; justify-content: flex-end; } }
 @media (max-width: 560px) { .medicine-create-backdrop { align-items: start; padding: 12px; } .medicine-create-header, .medicine-create-form { padding-right: 17px; padding-left: 17px; } .medicine-create-fields { grid-template-columns: 1fr; } }
@@ -1976,7 +1978,7 @@ function statusLabel(status) {
 @media (max-width: 560px) { .advice-checkbox-list { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .acuity-option-backdrop { align-items: start; padding: 12px; } .acuity-option-dialog-head, .acuity-option-dialog-body { padding-right: 17px; padding-left: 17px; } .acuity-option-dialog-actions { padding-right: 17px; padding-left: 17px; } }
 @media (max-width: 560px) { .complaint-create-backdrop { align-items: start; padding: 12px; } .complaint-create-header, .complaint-create-body { padding-right: 17px; padding-left: 17px; } .complaint-create-footer { padding-right: 17px; padding-left: 17px; } }
-@media (max-width: 560px) { .doctor-consultation .page-head { align-items: flex-start; flex-direction: column; } .head-actions { width: 100%; justify-content: space-between; } .consultation-tabs { width: 100%; overflow-x: auto; } .visit-page-link { padding: 0 10px; font-size: 12px; } .workspace-card { padding: 16px; } .form-grid, .medicine-primary-fields, .medicine-secondary-fields { grid-template-columns: 1fr; } .medicine-name, .medicine-instructions { grid-column: auto; } .investigation-preview { grid-template-columns: 1fr 1fr; } .investigation-preview .field:first-child { grid-column: 1 / -1; } .add-investigation { grid-column: 1 / -1; } .stage-chip { display: none; } .ordered-test { flex-wrap: wrap; } .ordered-test-payable { margin-left: auto; } .investigation-edit-row { grid-template-columns: 1fr; } .investigation-edit-row .field:first-child, .investigation-edit-actions { grid-column: auto; } }
+@media (max-width: 560px) { .doctor-consultation .page-head { align-items: flex-start; flex-direction: column; } .head-actions { width: 100%; justify-content: space-between; } .consultation-tabs { width: 100%; overflow-x: auto; } .visit-page-link { padding: 0 10px; font-size: 12px; } .workspace-card { padding: 16px; } .form-grid, .medicine-primary-fields, .clinical-tab-workspace .medicine-primary-fields, .medicine-secondary-fields { grid-template-columns: 1fr; } .medicine-name, .medicine-instructions { grid-column: auto; } .investigation-preview { grid-template-columns: 1fr 1fr; } .investigation-preview .field:first-child { grid-column: 1 / -1; } .add-investigation { grid-column: 1 / -1; } .stage-chip { display: none; } .ordered-test { flex-wrap: wrap; } .ordered-test-payable { margin-left: auto; } .investigation-edit-row { grid-template-columns: 1fr; } .investigation-edit-row .field:first-child, .investigation-edit-actions { grid-column: auto; } }
 @media print {
   @page { size: A4; margin: 12mm; }
   :global(body) { background: #fff !important; }
