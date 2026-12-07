@@ -249,17 +249,10 @@
             <div class="side-title"><Activity :size="17" /><h2>After report review</h2></div>
             <p v-if="activeReviewReport"><strong>{{ activeReviewReport.investigation_name || 'Investigation report' }}</strong> · choose the doctor’s decision for this report.</p>
             <p v-else>Select View report to choose a submitted report before recording a decision.</p>
-            <label class="choice-card"><input v-model="reviewForm.decision" type="radio" value="none" :disabled="!activeReviewReport || savingReview" /><span><strong>No further treatment decision</strong><small>No additional treatment is recommended now.</small></span></label>
-            <label class="choice-card"><input v-model="reviewForm.decision" type="radio" value="additional_prescription" :disabled="!activeReviewReport || savingReview" /><span><strong>Additional prescription</strong><small>Add medicine after reviewing this report.</small></span></label>
-            <label class="choice-card"><input v-model="reviewForm.decision" type="radio" value="operation" :disabled="!activeReviewReport || savingReview" /><span><strong>Operation recommendation</strong><small>Record procedure, eye side, and anesthesia.</small></span></label>
-            <template v-if="reviewForm.decision === 'operation'">
-              <label class="field followup-notes"><span>Recommended procedure <b class="required-mark">*</b></span><select v-model="reviewForm.operation_procedure" :disabled="savingReview" :aria-invalid="Boolean(reviewValidationErrors.operation_procedure)" :aria-describedby="reviewValidationErrors.operation_procedure ? 'review-operation-procedure-error' : undefined"><option value="">Select surgery advice</option><option v-if="reviewForm.operation_procedure && !surgeryOptions.some((option) => option.value === reviewForm.operation_procedure)" :value="reviewForm.operation_procedure">{{ reviewForm.operation_procedure }} (current)</option><option v-for="option in surgeryOptions" :key="option.id" :value="option.value">{{ option.value }}</option></select><small v-if="reviewValidationErrors.operation_procedure" id="review-operation-procedure-error" class="field-error">{{ reviewValidationErrors.operation_procedure }}</small></label>
-              <label class="field followup-notes"><span>Operation eye <b class="required-mark">*</b></span><select v-model="reviewForm.operation_eye_side" :disabled="savingReview" :aria-invalid="Boolean(reviewValidationErrors.operation_eye_side)" :aria-describedby="reviewValidationErrors.operation_eye_side ? 'review-operation-eye-error' : undefined"><option value="">Select eye</option><option v-for="option in surgeryEyeSideOptions" :key="option.id" :value="option.value">{{ eyeSideLabel(option.value) }}</option></select><small v-if="reviewValidationErrors.operation_eye_side" id="review-operation-eye-error" class="field-error">{{ reviewValidationErrors.operation_eye_side }}</small></label>
-              <label class="field followup-notes"><span>Anesthesia</span><select v-model="reviewForm.operation_anesthesia" :disabled="savingReview"><option value="">Not specified</option><option v-for="option in anesthesiaOptions" :key="option.id" :value="option.value">{{ option.value }}</option></select></label>
-            </template>
-            <label class="field followup-notes"><span>Follow-up note</span><textarea v-model="reviewForm.follow_up_note" rows="3" maxlength="10000" placeholder="Optional note for report review" :disabled="!activeReviewReport || savingReview"></textarea></label>
-            <p v-if="reviewSaveError" class="field-error" role="alert">{{ reviewSaveError }}</p>
-            <div class="review-actions"><button class="btn btn-primary" type="button" :disabled="!activeReviewReport || !reviewForm.decision || savingReview" @click="saveInvestigationReview"><LoaderCircle v-if="savingReview" :size="15" class="spin" /><Save v-else :size="15" /> {{ savingReview ? 'Saving…' : 'Save decision' }}</button><button v-if="activeReviewReport?.review?.decision === 'additional_prescription'" class="btn btn-outline" type="button" @click="openFollowUpPrescription"><Pill :size="15" /> Open follow-up prescription</button></div>
+            <label class="choice-card"><input v-model="reviewForm.decision" type="radio" value="none" :disabled="!activeReviewReport || savingReview" @click="onReviewDecisionChange('none')" @change="onReviewDecisionChange('none')" /><span><strong>No further treatment decision</strong><small>No additional treatment is recommended now.</small></span></label>
+            <label class="choice-card"><input v-model="reviewForm.decision" type="radio" value="additional_prescription" :disabled="!activeReviewReport || savingReview" @click="onReviewDecisionChange('additional_prescription')" @change="onReviewDecisionChange('additional_prescription')" /><span><strong>Additional prescription</strong><small>Add medicine after reviewing this report.</small></span></label>
+            <label class="choice-card"><input v-model="reviewForm.decision" type="radio" value="operation" :disabled="!activeReviewReport || savingReview" @click="onReviewDecisionChange('operation')" @change="onReviewDecisionChange('operation')" /><span><strong>Operation recommendation</strong><small>Record procedure, eye side, and anesthesia.</small></span></label>
+            <div v-if="activeReviewReport?.review?.decision === 'additional_prescription'" class="review-actions"><button class="btn btn-outline" type="button" @click="openFollowUpPrescription"><Pill :size="15" /> Open follow-up prescription</button></div>
           </div>
         </aside>
       </section>
@@ -300,31 +293,19 @@
           <div class="order-total-row"><span>Amount due at cash counter</span><strong>{{ formatAmount(investigationPayableTotal) }} BDT</strong></div>
         </div>
         <aside class="side-column">
-          <div class="card side-card report-list-card">
-            <div class="side-title"><FileCheck2 :size="17" /><h2>Investigation reports</h2><span class="report-count">{{ appointment?.consultation?.investigation_reports?.length || 0 }}</span></div>
-            <div v-if="appointment?.consultation?.investigation_reports?.length" class="submitted-report-list">
-              <article v-for="report in appointment.consultation.investigation_reports" :key="report.id" class="submitted-report-item">
-                <div><strong>{{ report.investigation_name || 'Investigation' }}</strong><span>Submitted {{ formatDateTime(report.submitted_at) }}</span><small v-if="report.review" class="review-status">{{ reviewDecisionLabel(report.review.decision) }}</small></div>
-                <button class="btn btn-outline btn-sm" type="button" @click="openInvestigationReport(report)"><Eye :size="14" /> View report</button>
-              </article>
-            </div>
-            <p v-else class="report-empty">Submitted technician reports for this visit will appear here.</p>
+          <div class="card side-card report-list-card investigation-report-summary-card">
+            <div class="side-title"><FileCheck2 :size="17" /><h2>Investigation reports</h2></div>
+            <button class="btn btn-outline report-table-trigger" type="button" :disabled="!appointment?.consultation?.investigation_reports?.length" @click="investigationReportsModalOpen = true"><Eye :size="16" /><span>View investigation reports</span><strong>({{ appointment?.consultation?.investigation_reports?.length || 0 }})</strong></button>
           </div>
           <div class="card side-card followup-card">
             <div class="side-title"><Activity :size="17" /><h2>After report review</h2></div>
             <p v-if="activeReviewReport"><strong>{{ activeReviewReport.investigation_name || 'Investigation report' }}</strong> · choose the doctor’s decision for this report.</p>
-            <p v-else>Select View report to choose a submitted report before recording a decision.</p>
-            <label class="choice-card"><input v-model="reviewForm.decision" type="radio" value="none" :disabled="!activeReviewReport || savingReview" /><span><strong>No further treatment decision</strong><small>No additional treatment is recommended now.</small></span></label>
-            <label class="choice-card"><input v-model="reviewForm.decision" type="radio" value="additional_prescription" :disabled="!activeReviewReport || savingReview" /><span><strong>Additional prescription</strong><small>Add medicine after reviewing this report.</small></span></label>
-            <label class="choice-card"><input v-model="reviewForm.decision" type="radio" value="operation" :disabled="!activeReviewReport || savingReview" /><span><strong>Operation recommendation</strong><small>Record procedure, eye side, and anesthesia.</small></span></label>
-            <template v-if="reviewForm.decision === 'operation'">
-              <label class="field followup-notes"><span>Recommended procedure <b class="required-mark">*</b></span><select v-model="reviewForm.operation_procedure" :disabled="savingReview" :aria-invalid="Boolean(reviewValidationErrors.operation_procedure)" :aria-describedby="reviewValidationErrors.operation_procedure ? 'review-operation-procedure-error' : undefined"><option value="">Select surgery advice</option><option v-if="reviewForm.operation_procedure && !surgeryOptions.some((option) => option.value === reviewForm.operation_procedure)" :value="reviewForm.operation_procedure">{{ reviewForm.operation_procedure }} (current)</option><option v-for="option in surgeryOptions" :key="option.id" :value="option.value">{{ option.value }}</option></select><small v-if="reviewValidationErrors.operation_procedure" id="review-operation-procedure-error" class="field-error">{{ reviewValidationErrors.operation_procedure }}</small></label>
-              <label class="field followup-notes"><span>Operation eye <b class="required-mark">*</b></span><select v-model="reviewForm.operation_eye_side" :disabled="savingReview" :aria-invalid="Boolean(reviewValidationErrors.operation_eye_side)" :aria-describedby="reviewValidationErrors.operation_eye_side ? 'review-operation-eye-error' : undefined"><option value="">Select eye</option><option v-for="option in surgeryEyeSideOptions" :key="option.id" :value="option.value">{{ eyeSideLabel(option.value) }}</option></select><small v-if="reviewValidationErrors.operation_eye_side" id="review-operation-eye-error" class="field-error">{{ reviewValidationErrors.operation_eye_side }}</small></label>
-              <label class="field followup-notes"><span>Anesthesia</span><select v-model="reviewForm.operation_anesthesia" :disabled="savingReview"><option value="">Not specified</option><option v-for="option in anesthesiaOptions" :key="option.id" :value="option.value">{{ option.value }}</option></select></label>
-            </template>
-            <label class="field followup-notes"><span>Follow-up note</span><textarea v-model="reviewForm.follow_up_note" rows="3" maxlength="10000" placeholder="Optional note for report review" :disabled="!activeReviewReport || savingReview"></textarea></label>
-            <p v-if="reviewSaveError" class="field-error" role="alert">{{ reviewSaveError }}</p>
-            <div class="review-actions"><button class="btn btn-primary" type="button" :disabled="!activeReviewReport || !reviewForm.decision || savingReview" @click="saveInvestigationReview"><LoaderCircle v-if="savingReview" :size="15" class="spin" /><Save v-else :size="15" /> {{ savingReview ? 'Saving…' : 'Save decision' }}</button><button v-if="activeReviewReport?.review?.decision === 'additional_prescription'" class="btn btn-outline" type="button" @click="openFollowUpPrescription"><Pill :size="15" /> Open follow-up prescription</button></div>
+            <p v-else-if="appointment?.consultation?.investigation_reports?.length">The latest submitted report will be selected automatically when you choose a decision.</p>
+            <p v-else>Submit an investigation report before recording a decision.</p>
+            <label class="choice-card"><input v-model="reviewForm.decision" type="radio" value="none" :disabled="!appointment?.consultation?.investigation_reports?.length || savingReview" @click="onInvestigationTabDecisionChange('none')" @change="onInvestigationTabDecisionChange('none')" /><span><strong>No further treatment decision</strong><small>No additional treatment is recommended now.</small></span></label>
+            <label class="choice-card"><input v-model="reviewForm.decision" type="radio" value="additional_prescription" :disabled="!appointment?.consultation?.investigation_reports?.length || savingReview" @click="onInvestigationTabDecisionChange('additional_prescription')" @change="onInvestigationTabDecisionChange('additional_prescription')" /><span><strong>Additional prescription</strong><small>Add medicine after reviewing this report.</small></span></label>
+            <label class="choice-card"><input v-model="reviewForm.decision" type="radio" value="operation" :disabled="!appointment?.consultation?.investigation_reports?.length || savingReview" @click="onInvestigationTabDecisionChange('operation')" @change="onInvestigationTabDecisionChange('operation')" /><span><strong>Operation recommendation</strong><small>Record procedure, eye side, and anesthesia.</small></span></label>
+            <div v-if="activeReviewReport?.review?.decision === 'additional_prescription'" class="review-actions"><button class="btn btn-outline" type="button" @click="openFollowUpPrescription"><Pill :size="15" /> Open follow-up prescription</button></div>
           </div>
         </aside>
       </section>
@@ -338,6 +319,85 @@
   </div>
 
   <Teleport to="body">
+    <div v-if="noFurtherTreatmentModalOpen || additionalPrescriptionModalOpen" class="review-decision-backdrop" @click.self="closeSimpleDecisionModal">
+      <section class="review-decision-modal" :class="{ 'review-prescription-modal': reviewForm.decision === 'additional_prescription' }" role="dialog" aria-modal="true" aria-labelledby="simple-review-decision-title">
+        <header v-if="reviewForm.decision === 'additional_prescription'" class="review-prescription-modal-header">
+          <div class="review-prescription-header-icon"><Pill :size="22" /></div>
+          <div class="review-prescription-header-copy">
+            <div class="review-prescription-header-meta"><span class="review-prescription-eyebrow">AFTER REPORT REVIEW</span><span class="review-report-chip"><FlaskConical :size="13" /> {{ activeReviewReport?.investigation_name || 'Investigation report' }}</span></div>
+            <h2 id="simple-review-decision-title">Additional prescription <span class="review-prescription-title-count">({{ medicines.length }})</span></h2>
+            <p>Continue from the consultation’s latest prescription. Update medicines and add a follow-up note.</p>
+          </div>
+          <div class="review-prescription-header-actions">
+            <button class="btn btn-primary btn-sm review-add-medicine-button" type="button" @click="addMedicine"><Plus :size="15" /> Add medicine</button>
+            <button class="icon-button" type="button" aria-label="Close additional prescription" :disabled="savingReview" @click="closeSimpleDecisionModal"><X :size="17" /></button>
+          </div>
+        </header>
+        <header v-else class="review-decision-header">
+          <div><h2 id="simple-review-decision-title">No further treatment</h2><p>{{ activeReviewReport?.investigation_name || 'Investigation report' }} · record the follow-up note for this decision.</p></div>
+          <button class="icon-button" type="button" aria-label="Close review decision" :disabled="savingReview" @click="closeSimpleDecisionModal"><X :size="17" /></button>
+        </header>
+        <div class="review-decision-body" :class="{ 'review-prescription-modal-body': reviewForm.decision === 'additional_prescription' }">
+          <section v-if="reviewForm.decision === 'additional_prescription'" class="review-prescription-editor" aria-label="Follow-up prescription medicines">
+            <div class="review-prescription-list">
+              <article v-for="(row, index) in medicines" :key="row.key" class="medicine-row">
+                <div class="medicine-row-head review-medicine-card-head"><strong class="review-medicine-card-title">Medicine {{ index + 1 }}</strong><button class="icon-button danger" type="button" :aria-label="`Remove medicine ${index + 1}`" @click="removeMedicine(row.key)"><Trash2 :size="16" /></button></div>
+                <div class="medicine-fields">
+                  <div class="medicine-primary-fields">
+                    <div class="field medicine-name">
+                      <span>Medicine <b>*</b></span>
+                      <div class="medicine-combobox">
+                        <div class="medicine-combobox-control">
+                          <Search :size="16" aria-hidden="true" />
+                          <input v-model="row.medicineSearch" type="search" role="combobox" aria-autocomplete="list" :aria-label="`Medicine ${index + 1}`" :aria-expanded="row.medicineSearchOpen ? 'true' : 'false'" :disabled="catalogLoading" :placeholder="catalogLoading ? 'Loading medicines…' : medicineOptions.length ? 'Search or select a medicine' : 'No active medicines in catalog'" @focus="openMedicineSearch(row)" @input="filterMedicineSearch(row)" @keydown.enter.prevent="selectFirstMedicine(row)" @keydown.esc="row.medicineSearchOpen = false" @blur="closeMedicineSearch(row)" />
+                          <button class="medicine-combobox-toggle" type="button" :disabled="catalogLoading || !medicineOptions.length" :aria-label="row.medicineSearchOpen ? 'Close medicine list' : 'Open medicine list'" @mousedown.prevent @click="toggleMedicineSearch(row)"><ChevronDown :size="16" /></button>
+                        </div>
+                        <div v-if="row.medicineSearchOpen" class="medicine-combobox-options"><div role="listbox"><div v-if="!filteredMedicineOptions(row).length" class="medicine-combobox-empty">{{ catalogLoading ? 'Loading medicines…' : row.medicineSearch.trim() ? 'No medicines match your search.' : 'Type a medicine name to search.' }}</div><button v-for="medicine in filteredMedicineOptions(row)" :key="medicine.id" class="medicine-combobox-option" type="button" role="option" :aria-selected="Number(row.medicine_id) === Number(medicine.id)" @pointerdown.prevent="selectMedicine(row, medicine)">{{ medicine.name }}</button></div><button v-if="row.medicineSearch.trim() && !filteredMedicineOptions(row).length && !catalogLoading" class="medicine-combobox-create" type="button" @pointerdown.prevent="startMedicineCreate(row)"><Plus :size="15" /> Add “{{ row.medicineSearch.trim() }}” to medicine catalog</button></div>
+                      </div>
+                    </div>
+                    <label class="field"><span>Strength</span><input v-model="row.strength" placeholder="e.g. 0.5%" /></label>
+                    <label v-if="showEyeSide(row)" class="field"><span>Eye Side</span><select v-model="row.eye_side"><option value="">Select eye side</option><option>Both eyes</option><option>Right eye</option><option>Left eye</option></select></label>
+                    <label class="field"><span>Dose</span><select v-model="row.dose" :disabled="!selectedMedicine(row) || !doseOptionsFor(row).length"><option value="">{{ selectedMedicine(row) ? (doseOptionsFor(row).length ? 'Select dose' : 'No dose options configured') : 'Select a medicine first' }}</option><option v-if="row.dose && !hasDoseOption(row)" :value="row.dose">{{ row.dose }} (current)</option><option v-for="option in doseOptionsFor(row)" :key="option.id" :value="option.dose">{{ option.dose }}</option></select></label>
+                    <label class="field"><span>Frequency</span><select v-model="row.frequency" :disabled="!frequencyOptions.length"><option value="">{{ frequencyOptions.length ? 'Select frequency' : 'No frequency options configured' }}</option><option v-if="row.frequency && !frequencyOptions.some((option) => option.frequency === row.frequency)" :value="row.frequency">{{ row.frequency }} (current)</option><option v-for="option in frequencyOptions" :key="option.id" :value="option.frequency">{{ option.frequency }}</option></select></label>
+                    <label class="field"><span>Duration</span><select v-model="row.duration" :disabled="!durationOptions.length"><option value="">{{ durationOptions.length ? 'Select duration' : 'No duration options configured' }}</option><option v-if="row.duration && !durationOptions.some((option) => option.duration === row.duration)" :value="row.duration">{{ row.duration }} (current)</option><option v-for="option in durationOptions" :key="option.id" :value="option.duration">{{ option.duration }}</option></select></label>
+                    <label v-if="showMealTiming(row)" class="field meal-timing-field"><span>Meal Time</span><select v-model="row.meal_timing" :disabled="!mealTimingOptionsFor(row).length"><option value="">{{ mealTimingOptionsFor(row).length ? 'Select meal timing' : 'No meal timing options configured' }}</option><option v-for="option in mealTimingOptionsFor(row)" :key="option.id" :value="option.meal_timing">{{ mealTimingOptionLabel(option.meal_timing) }}</option></select></label>
+                  </div>
+                  <div class="medicine-secondary-fields"><label class="field"><span>Route</span><input v-model="row.route" placeholder="e.g. Ophthalmic, oral" /></label><label class="field medicine-instructions"><span>Instructions</span><input v-model="row.instructions" placeholder="Enter instructions" /></label></div>
+                </div>
+              </article>
+            </div>
+          </section>
+          <section class="review-follow-up-note-panel">
+            <div class="review-note-heading"><span class="review-note-icon"><FileText :size="16" /></span><div><strong>Follow-up note</strong><small>Optional details to include with this decision</small></div><span class="review-note-optional">OPTIONAL</span></div>
+            <label class="field"><textarea id="review-decision-follow-up-note" v-model="reviewForm.follow_up_note" rows="3" maxlength="10000" placeholder="Add follow-up instructions or clinical context…" :disabled="savingReview" aria-label="Follow-up note"></textarea></label>
+          </section>
+          <p v-if="reviewSaveError" class="field-error" role="alert">{{ reviewSaveError }}</p>
+        </div>
+        <footer class="review-decision-footer">
+          <button class="btn btn-outline" type="button" :disabled="savingReview" @click="closeSimpleDecisionModal">Cancel</button>
+          <button class="btn btn-primary" type="button" :disabled="!activeReviewReport || savingReview" @click="saveInvestigationReview"><LoaderCircle v-if="savingReview" :size="15" class="spin" /><Save v-else :size="15" /> {{ savingReview ? 'Saving…' : (reviewForm.decision === 'additional_prescription' ? 'Save decision & continue' : 'Save decision') }}</button>
+        </footer>
+      </section>
+    </div>
+    <div v-if="operationDecisionModalOpen" class="review-decision-backdrop" @click.self="closeOperationDecisionModal">
+      <section class="review-decision-modal" role="dialog" aria-modal="true" aria-labelledby="operation-decision-title">
+        <header class="review-decision-header">
+          <div><h2 id="operation-decision-title">Operation recommendation</h2><p>{{ activeReviewReport?.investigation_name || 'Investigation report' }} · record the recommended procedure and follow-up.</p></div>
+          <button class="icon-button" type="button" aria-label="Close operation recommendation" :disabled="savingReview" @click="closeOperationDecisionModal"><X :size="17" /></button>
+        </header>
+        <div class="review-decision-body">
+          <label class="field"><span>Recommended procedure <b class="required-mark">*</b></span><select id="review-operation-procedure" v-model="reviewForm.operation_procedure" :disabled="savingReview" :aria-invalid="Boolean(reviewValidationErrors.operation_procedure)" :aria-describedby="reviewValidationErrors.operation_procedure ? 'review-operation-procedure-error' : undefined"><option value="">Select surgery advice</option><option v-if="reviewForm.operation_procedure && !surgeryOptions.some((option) => option.value === reviewForm.operation_procedure)" :value="reviewForm.operation_procedure">{{ reviewForm.operation_procedure }} (current)</option><option v-for="option in surgeryOptions" :key="option.id" :value="option.value">{{ option.value }}</option></select><small v-if="reviewValidationErrors.operation_procedure" id="review-operation-procedure-error" class="field-error" role="alert">{{ reviewValidationErrors.operation_procedure }}</small></label>
+          <label class="field"><span>Operation eye <b class="required-mark">*</b></span><select id="review-operation-eye" v-model="reviewForm.operation_eye_side" :disabled="savingReview" :aria-invalid="Boolean(reviewValidationErrors.operation_eye_side)" :aria-describedby="reviewValidationErrors.operation_eye_side ? 'review-operation-eye-error' : undefined"><option value="">Select eye</option><option v-for="option in surgeryEyeSideOptions" :key="option.id" :value="option.value">{{ eyeSideLabel(option.value) }}</option></select><small v-if="reviewValidationErrors.operation_eye_side" id="review-operation-eye-error" class="field-error" role="alert">{{ reviewValidationErrors.operation_eye_side }}</small></label>
+          <label class="field"><span>Anesthesia</span><select id="review-operation-anesthesia" v-model="reviewForm.operation_anesthesia" :disabled="savingReview"><option value="">Not specified</option><option v-for="option in anesthesiaOptions" :key="option.id" :value="option.value">{{ option.value }}</option></select></label>
+          <label class="field"><span>Follow-up note</span><textarea id="review-operation-follow-up-note" v-model="reviewForm.follow_up_note" rows="4" maxlength="10000" placeholder="Optional note for report review" :disabled="savingReview"></textarea></label>
+          <p v-if="reviewSaveError" class="field-error" role="alert">{{ reviewSaveError }}</p>
+        </div>
+        <footer class="review-decision-footer">
+          <button class="btn btn-outline" type="button" :disabled="savingReview" @click="closeOperationDecisionModal">Cancel</button>
+          <button class="btn btn-primary" type="button" :disabled="!activeReviewReport || savingReview" @click="saveInvestigationReview"><LoaderCircle v-if="savingReview" :size="15" class="spin" /><Save v-else :size="15" /> {{ savingReview ? 'Saving…' : 'Save decision' }}</button>
+        </footer>
+      </section>
+    </div>
     <div v-if="medicineCreateOpen" class="medicine-create-backdrop" @click.self="closeMedicineCreate">
       <section class="medicine-create-modal" role="dialog" aria-modal="true" aria-labelledby="medicine-create-title">
         <header class="medicine-create-header">
@@ -524,6 +584,31 @@
   </Teleport>
 
   <Teleport to="body">
+    <div v-if="investigationReportsModalOpen" class="investigation-report-backdrop" @click.self="investigationReportsModalOpen = false">
+      <section class="investigation-report-table-dialog card" role="dialog" aria-modal="true" aria-labelledby="investigation-reports-table-title">
+        <header class="investigation-report-header">
+          <div><h2 id="investigation-reports-table-title">Investigation reports ({{ appointment?.consultation?.investigation_reports?.length || 0 }})</h2><p>Submitted findings and impressions for this visit.</p></div>
+          <button class="icon-btn" type="button" aria-label="Close investigation reports" @click="investigationReportsModalOpen = false"><X :size="18" /></button>
+        </header>
+        <div class="investigation-reports-table-wrap">
+          <table class="investigation-reports-table">
+            <thead><tr><th>Investigation name</th><th>Findings</th><th>Impression</th></tr></thead>
+            <tbody>
+              <tr v-for="report in (appointment?.consultation?.investigation_reports || [])" :key="report.id">
+                <th scope="row">{{ report.investigation_name || 'Investigation' }}</th>
+                <td>{{ report.findings || 'No findings entered.' }}</td>
+                <td>{{ report.impression || 'No impression entered.' }}</td>
+              </tr>
+              <tr v-if="!appointment?.consultation?.investigation_reports?.length"><td colspan="3" class="investigation-reports-empty">No investigation reports have been submitted for this visit.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <footer class="investigation-report-footer"><button class="btn btn-outline" type="button" @click="investigationReportsModalOpen = false">Close</button></footer>
+      </section>
+    </div>
+  </Teleport>
+
+  <Teleport to="body">
     <div v-if="selectedInvestigationReport" class="investigation-report-backdrop" @click.self="selectedInvestigationReport = null">
       <section class="investigation-report-dialog card" role="dialog" aria-modal="true" aria-labelledby="investigation-report-title">
         <header class="investigation-report-header">
@@ -619,11 +704,16 @@ const route = useRoute()
 const router = useRouter()
 const appointment = ref(null)
 const selectedInvestigationReport = ref(null)
+const investigationReportsModalOpen = ref(false)
 const activeReviewReport = ref(null)
 const reviewForm = ref({ decision: '', follow_up_note: '', operation_procedure: '', operation_eye_side: '', operation_anesthesia: '' })
 const reviewValidationErrors = ref({})
 const reviewSaveError = ref('')
 const savingReview = ref(false)
+const operationDecisionModalOpen = ref(false)
+const noFurtherTreatmentModalOpen = ref(false)
+const additionalPrescriptionModalOpen = ref(false)
+const additionalPrescriptionDraftReportId = ref(null)
 const followUpReviewId = ref(Number(route.query.investigation_report_review_id) || null)
 const loading = ref(false)
 const patientHistoryOpen = ref(false)
@@ -1239,14 +1329,17 @@ function loadPrescriptionStage() {
   const linkedPrescription = prescriptionStage.value === 'follow_up' && followUpReviewId.value
     ? stagePrescriptions.find((item) => Number(item.investigation_report_review_id) === Number(followUpReviewId.value))
     : null
+  const latestConsultationPrescription = [...(consultation?.prescriptions || [])]
+    .sort((left, right) => Number(right.id || 0) - Number(left.id || 0))[0] || null
   const prescription = followUpReviewId.value
-    ? linkedPrescription
+    ? linkedPrescription || latestConsultationPrescription
     : stagePrescriptions.filter((item) => !item.investigation_report_review_id).at(-1) || stagePrescriptions.at(-1)
+  const copyingLatestPrescription = Boolean(followUpReviewId.value && !linkedPrescription)
   prescriptionAdvice.value = Array.isArray(consultation?.advice) ? consultation.advice.join('\n') : ''
   nextVisitAdvice.value = consultation?.next_visit || ''
   const savedMedicines = (prescription?.items || []).map((item) => ({
-    id: item.id,
-    key: `saved-${item.id}`,
+    id: copyingLatestPrescription ? null : item.id,
+    key: `${copyingLatestPrescription ? 'copy' : 'saved'}-${item.id}`,
     medicine_id: item.medicine_id,
     medicine_name: item.medicine_name,
     medicineSearch: item.medicine_name || '',
@@ -1353,7 +1446,7 @@ async function saveInvestigationOrder() {
   }, 'Investigation order saved. No payment receipt was created.')
 }
 
-function openInvestigationReport(report) {
+function activateReviewReport(report) {
   activeReviewReport.value = report
   const review = report.review || {}
   reviewForm.value = {
@@ -1366,7 +1459,69 @@ function openInvestigationReport(report) {
   reviewValidationErrors.value = {}
   reviewSaveError.value = ''
   followUpReviewId.value = review.decision === 'additional_prescription' ? review.id || null : null
+}
+
+function openInvestigationReport(report) {
+  activateReviewReport(report)
   selectedInvestigationReport.value = report
+}
+
+function onInvestigationTabDecisionChange(decision) {
+  const reports = appointment.value?.consultation?.investigation_reports || []
+  const activeReportIsAvailable = reports.some((report) => Number(report.id) === Number(activeReviewReport.value?.id))
+  if (!activeReportIsAvailable) {
+    const latestReport = [...reports].sort((left, right) => new Date(right.submitted_at || 0) - new Date(left.submitted_at || 0))[0]
+    if (!latestReport) return
+    activateReviewReport(latestReport)
+  }
+  onReviewDecisionChange(decision)
+}
+
+function onReviewDecisionChange(decision) {
+  reviewForm.value.decision = decision
+  reviewSaveError.value = ''
+  reviewValidationErrors.value = {}
+  operationDecisionModalOpen.value = decision === 'operation'
+  noFurtherTreatmentModalOpen.value = decision === 'none'
+  additionalPrescriptionModalOpen.value = decision === 'additional_prescription'
+  if (decision === 'additional_prescription') prepareAdditionalPrescription()
+}
+
+function prepareAdditionalPrescription() {
+  const reportId = activeReviewReport.value?.id
+  if (!reportId || Number(additionalPrescriptionDraftReportId.value) === Number(reportId)) return
+  const latestPrescription = [...(appointment.value?.consultation?.prescriptions || [])]
+    .sort((left, right) => Number(right.id || 0) - Number(left.id || 0))[0] || null
+  medicines.value = (latestPrescription?.items || []).map((item) => ({
+    id: null,
+    key: `review-copy-${reportId}-${item.id}`,
+    medicine_id: item.medicine_id,
+    medicine_name: item.medicine_name || '',
+    medicineSearch: item.medicine_name || '',
+    medicineSearchOpen: false,
+    strength: item.strength || '',
+    dose: item.dose || '',
+    frequency: item.frequency || '',
+    duration: item.duration || '',
+    meal_timing: item.meal_timing || '',
+    route: item.route || '',
+    eye_side: item.eye_side || '',
+    instructions: item.instructions || '',
+    quantity: item.quantity,
+  }))
+  if (!medicines.value.length) medicines.value = [createMedicineDraft()]
+  additionalPrescriptionDraftReportId.value = reportId
+}
+
+function closeSimpleDecisionModal() {
+  if (savingReview.value) return
+  noFurtherTreatmentModalOpen.value = false
+  additionalPrescriptionModalOpen.value = false
+}
+
+function closeOperationDecisionModal() {
+  if (savingReview.value) return
+  operationDecisionModalOpen.value = false
 }
 
 function reviewDecisionLabel(decision) {
@@ -1404,7 +1559,11 @@ async function saveInvestigationReview() {
     const reports = appointment.value?.consultation?.investigation_reports || []
     appointment.value.consultation.investigation_reports = reports.map((report) => Number(report.id) === Number(reportId) ? updatedReport : report)
     followUpReviewId.value = review.decision === 'additional_prescription' ? review.id : null
+    operationDecisionModalOpen.value = false
+    noFurtherTreatmentModalOpen.value = false
+    additionalPrescriptionModalOpen.value = false
     toast.success('Investigation report decision saved.')
+    if (review.decision === 'additional_prescription') await openFollowUpPrescription(true)
   } catch (error) {
     const errors = error.response?.data?.errors || {}
     reviewValidationErrors.value = Object.fromEntries(Object.entries(errors).map(([field, messages]) => [field, Array.isArray(messages) ? messages[0] : messages]))
@@ -1414,7 +1573,8 @@ async function saveInvestigationReview() {
   }
 }
 
-async function openFollowUpPrescription() {
+async function openFollowUpPrescription(preserveDraft = false) {
+  const reportId = activeReviewReport.value?.id
   const reviewId = activeReviewReport.value?.review?.id
   if (!reviewId) return
   followUpReviewId.value = reviewId
@@ -1423,9 +1583,23 @@ async function openFollowUpPrescription() {
     params: { serialNumber: route.params.serialNumber },
     query: { investigation_report_review_id: String(reviewId) },
   })
+
+  try {
+    const { data } = await api.get(`/doctor/appointments/${route.params.serialNumber}`)
+    appointment.value = data.data || data
+    const reports = appointment.value?.consultation?.investigation_reports || []
+    const refreshedReport = reports.find((report) => Number(report.id) === Number(reportId))
+    if (refreshedReport) {
+      activeReviewReport.value = refreshedReport
+      selectedInvestigationReport.value = refreshedReport
+    }
+  } catch {
+    toast.error('The latest consultation prescription could not be refreshed. The loaded prescription will be shown.')
+  }
+
   activeClinicalTab.value = 'prescription'
   prescriptionStage.value = 'follow_up'
-  loadPrescriptionStage()
+  if (!preserveDraft) loadPrescriptionStage()
 }
 
 function consultationPayload() {
@@ -1824,6 +1998,19 @@ function statusLabel(status) {
 .submitted-report-item .review-status { color: #047857; font-size: 10px; font-weight: 700; }
 .report-empty { margin: 0; line-height: 1.5; }
 .investigation-report-backdrop { position: fixed; inset: 0; z-index: 130; display: grid; place-items: center; overflow-y: auto; padding: 24px; background: rgba(15, 23, 42, .56); }
+.investigation-report-table-dialog { display: flex; flex-direction: column; width: min(940px, calc(100vw - 64px)); max-height: min(680px, calc(100vh - 72px)); overflow: hidden; }
+.investigation-reports-table-wrap { min-height: 0; overflow: auto; padding: 14px 18px; }
+.investigation-reports-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.investigation-reports-table th, .investigation-reports-table td { padding: 13px 14px; border-bottom: 1px solid var(--border); color: #475569; font-size: 12px; line-height: 1.6; text-align: left; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.investigation-reports-table thead th { position: sticky; top: 0; z-index: 1; color: #344054; background: #f8f9fc; font-size: 11px; font-weight: 750; }
+.investigation-reports-table tbody th { color: var(--text); font-weight: 700; }
+.investigation-reports-table thead th:first-child, .investigation-reports-table tbody th { width: 23%; }
+.investigation-reports-empty { padding: 28px 14px !important; color: var(--muted) !important; text-align: center !important; }
+.investigation-report-summary-card > p { margin: 8px 0 12px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.report-table-trigger { display: flex; width: 100%; min-height: 42px; align-items: center; justify-content: center; gap: 8px; font-size: 12px; font-weight: 700; }
+.report-table-trigger strong { color: var(--primary); }
+.report-table-trigger:disabled { cursor: not-allowed; opacity: .55; }
+@media (max-width: 700px) { .investigation-reports-table { min-width: 680px; } .investigation-reports-table-wrap { padding: 12px; } }
 .investigation-report-dialog { display: flex; flex-direction: column; width: min(680px, 100%); max-height: min(760px, calc(100vh - 48px)); overflow: hidden; }
 .investigation-report-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 22px 24px; border-bottom: 1px solid var(--border); }
 .investigation-report-header h2 { margin: 0; color: var(--text); font-size: 19px; }
@@ -1875,7 +2062,59 @@ function statusLabel(status) {
 .medicine-combobox-empty { padding: 12px 11px; color: var(--muted); font-size: 12px; }
 .medicine-combobox-create { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 4px; padding: 10px 11px; border-top: 1px solid var(--border); border-radius: 7px; color: var(--primary); background: #fff; font: inherit; font-size: 12px; font-weight: 650; text-align: left; cursor: pointer; }
 .medicine-combobox-create:hover { background: #f5f3ff; }
-.medicine-create-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; overflow-y: auto; padding: 24px; background: rgba(15, 23, 42, .55); }
+.review-prescription-modal-header { display: flex; align-items: center; gap: 16px; padding: 22px 28px; border-bottom: 1px solid #e7e5ff; background: linear-gradient(115deg, #f5f3ff 0%, #ffffff 72%); }
+.review-prescription-header-icon { display: grid; width: 48px; height: 48px; flex: 0 0 auto; place-items: center; border: 1px solid #ddd6fe; border-radius: 15px; color: #6845e8; background: linear-gradient(145deg, #fff 0%, #ede9fe 100%); box-shadow: 0 6px 16px rgba(109, 76, 232, .12); }
+.review-prescription-header-copy { flex: 1; min-width: 0; }
+.review-prescription-header-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 5px; }
+.review-prescription-eyebrow { color: #7257d9; font-size: 10px; font-weight: 800; letter-spacing: .1em; }
+.review-report-chip { display: inline-flex; align-items: center; gap: 5px; max-width: min(420px, 100%); overflow: hidden; padding: 4px 8px; border: 1px solid #e3e8f2; border-radius: 999px; color: #53627a; background: rgba(255,255,255,.85); font-size: 10px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.review-prescription-header-copy h2 { margin: 0; color: #182033; font-size: 20px; letter-spacing: -.02em; }
+.review-prescription-header-copy p { margin: 4px 0 0; color: #69758b; font-size: 12px; line-height: 1.5; }
+.review-prescription-editor { gap: 16px; }
+.review-prescription-heading { padding-top: 14px; padding-bottom: 14px; border-bottom-color: #e9e7fb; box-shadow: 0 5px 12px rgba(28, 35, 62, .035); }
+.review-prescription-heading-copy { display: flex; min-width: 0; align-items: center; gap: 10px; }
+.review-prescription-section-icon { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border-radius: 11px; color: #6441df; background: #f0edff; }
+.review-prescription-heading h3 { color: #20243a; font-size: 14px; }
+.review-prescription-heading p { color: #7b8498; font-size: 11px; }
+.review-prescription-count { margin-left: 3px; padding: 4px 8px; border: 1px solid #e5e7eb; border-radius: 999px; color: #596579; background: #fff; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.review-add-medicine-button { flex: 0 0 auto; box-shadow: 0 5px 12px rgba(99, 67, 220, .15); }
+.review-prescription-list .medicine-row { padding: 15px 17px 17px; border-color: #e5e8f1; background: linear-gradient(180deg, #fff 0%, #fcfcff 100%); box-shadow: 0 3px 10px rgba(23, 32, 56, .035); transition: border-color .16s ease, box-shadow .16s ease; }
+.review-prescription-list .medicine-row:hover { border-color: #cfc8f9; box-shadow: 0 7px 18px rgba(44, 38, 87, .07); }
+.review-medicine-card-head { gap: 10px; margin-bottom: 14px; }
+.review-medicine-card-title { min-width: 0; color: #252b3d; font-size: 13px; }
+.review-follow-up-note-panel { display: grid; gap: 12px; padding: 15px 17px; border: 1px solid #e6e8f0; border-radius: 14px; background: #f8f9fc; }
+.review-note-heading { display: flex; align-items: center; gap: 10px; }
+.review-note-icon { display: grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; border-radius: 10px; color: #5865c8; background: #eceeff; }
+.review-note-heading > div { display: grid; gap: 2px; }
+.review-note-heading strong { color: #30384a; font-size: 12px; }
+.review-note-heading small { color: #7b8498; font-size: 10px; }
+.review-note-optional { margin-left: auto; color: #8a92a3; font-size: 9px; font-weight: 800; letter-spacing: .08em; }
+.review-follow-up-note-panel .field { margin: 0; }
+.review-follow-up-note-panel textarea { border-color: #dce1eb; background: #fff; }
+.review-decision-footer { align-items: center; padding-top: 14px; background: #fff; }
+@media (max-width: 640px) { .review-prescription-modal-header { align-items: flex-start; gap: 11px; padding: 17px; } .review-prescription-header-icon { width: 40px; height: 40px; border-radius: 12px; } .review-prescription-header-copy h2 { font-size: 17px; } .review-prescription-heading-copy { align-items: flex-start; flex-wrap: wrap; } .review-prescription-count { margin-left: 46px; } .review-prescription-heading { flex-direction: row; align-items: center; } }
+.review-decision-modal.review-prescription-modal { width: min(1320px, calc(100vw - 64px)); }
+.review-prescription-editor { display: grid; gap: 13px; }
+.review-prescription-heading { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -20px -24px 0; padding: 12px 24px; border-bottom: 1px solid var(--border); background: #fff; }
+.review-prescription-heading h3 { margin: 0; color: var(--text); font-size: 15px; }
+.review-prescription-heading p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+.review-prescription-list { display: grid; gap: 10px; }
+.review-prescription-list .medicine-primary-fields { grid-template-columns: minmax(220px, 2fr) repeat(6, minmax(105px, 1fr)); }
+.review-prescription-list .medicine-name { grid-column: auto; }
+.review-prescription-list .medicine-secondary-fields { grid-template-columns: minmax(170px, .8fr) minmax(260px, 2fr); }
+@media (max-width: 980px) { .review-prescription-list .medicine-primary-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } .review-prescription-list .medicine-name { grid-column: span 2; } }
+@media (max-width: 640px) { .review-prescription-heading { align-items: flex-start; flex-direction: column; } .review-prescription-list .medicine-primary-fields, .review-prescription-list .medicine-secondary-fields { grid-template-columns: 1fr; } .review-prescription-list .medicine-name { grid-column: auto; } }
+.review-decision-backdrop { position: fixed; inset: 0; z-index: 1100; display: grid; place-items: center; overflow-y: auto; padding: 24px; background: rgba(15, 23, 42, .56); }
+.review-decision-modal { width: min(560px, 100%); max-height: min(760px, calc(100vh - 48px)); overflow: hidden; border: 1px solid var(--border); border-radius: 18px; background: #fff; box-shadow: 0 24px 80px rgba(15, 23, 42, .25); }
+.review-decision-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 21px 24px; border-bottom: 1px solid var(--border); }
+.review-decision-header h2 { margin: 0; color: var(--text); font-size: 18px; }
+.review-decision-header p { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.review-decision-body { display: grid; gap: 15px; max-height: calc(100vh - 220px); overflow-y: auto; padding: 20px 24px; }
+.review-decision-body textarea { min-height: 96px; resize: vertical; }
+.review-decision-footer { display: flex; justify-content: flex-end; gap: 9px; padding: 15px 24px 20px; border-top: 1px solid var(--border); }
+@media (max-width: 560px) { .review-decision-backdrop { padding: 12px; } .review-decision-header, .review-decision-body { padding-right: 17px; padding-left: 17px; } .review-prescription-heading { margin-right: -17px; margin-left: -17px; padding-right: 17px; padding-left: 17px; } .review-decision-footer { padding-right: 17px; padding-left: 17px; } }
+
+.medicine-create-backdrop { position: fixed; inset: 0; z-index: 1300; display: grid; place-items: center; overflow-y: auto; padding: 24px; background: rgba(15, 23, 42, .55); }
 .medicine-create-modal { width: min(680px, 100%); overflow: hidden; border: 1px solid var(--border); border-radius: 18px; background: #fff; box-shadow: 0 24px 80px rgba(15, 23, 42, .25); }
 .medicine-create-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 21px 24px; border-bottom: 1px solid var(--border); }
 .medicine-create-header h2 { margin: 0; color: var(--text); font-size: 18px; }
@@ -1991,5 +2230,29 @@ function statusLabel(status) {
   .prescription-letterhead { grid-template-columns: 1fr 1fr 1fr; }
   .investigation-letterhead { grid-template-columns: 48px minmax(0, 1fr) 105px; }
   .print-section, .print-table tr, .print-patient-grid, .print-detail { break-inside: avoid; }
+}
+
+.review-decision-modal.review-prescription-modal { width: min(1180px, calc(100vw - 80px)); }
+.review-prescription-modal-header { gap: 13px; padding: 17px 22px; }
+.review-prescription-header-icon { width: 42px; height: 42px; border-radius: 13px; }
+.review-prescription-header-copy h2 { font-size: 19px; }
+.review-prescription-title-count { color: #7257d9; font-size: .86em; font-weight: 750; }
+.review-prescription-header-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 9px; }
+.review-add-medicine-button { flex: 0 0 auto; box-shadow: 0 5px 12px rgba(99, 67, 220, .15); }
+.review-prescription-modal-body { gap: 11px; padding: 14px 20px; }
+.review-prescription-editor { gap: 10px; }
+.review-prescription-list .medicine-row { padding: 12px 14px 14px; }
+.review-prescription-list .medicine-fields { gap: 9px; }
+.review-prescription-list .medicine-primary-fields, .review-prescription-list .medicine-secondary-fields { gap: 10px; }
+.review-medicine-card-head { gap: 9px; margin-bottom: 10px; }
+.review-follow-up-note-panel { gap: 9px; padding: 12px 14px; }
+@media (max-width: 640px) {
+  .review-prescription-modal-header { align-items: flex-start; gap: 10px; padding: 14px; }
+  .review-prescription-header-icon { width: 38px; height: 38px; }
+  .review-prescription-header-actions { flex-direction: column-reverse; align-items: flex-end; gap: 6px; }
+  .review-prescription-header-actions .review-add-medicine-button { padding: 0 9px; font-size: 11px; }
+  .review-prescription-header-copy h2 { font-size: 16px; }
+  .review-prescription-header-copy p { font-size: 11px; }
+  .review-prescription-modal-body { padding: 12px; }
 }
 </style>
