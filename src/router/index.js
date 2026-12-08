@@ -24,6 +24,7 @@ const routes = [
       { path: 'roles', name: 'admin.roles', component: () => import('../pages/Roles.vue'), meta: { title: 'Roles & Permissions' } },
       { path: 'investigations', name: 'admin.investigations', component: () => import('../pages/Investigations.vue'), meta: { title: 'Investigations' } },
       { path: 'complaints', name: 'admin.complaints', component: () => import('../pages/Complaints.vue'), meta: { title: 'Complaints' } },
+      { path: 'diagnoses', name: 'admin.diagnoses', component: () => import('../pages/Diagnoses.vue'), meta: { title: 'Diagnoses' } },
       { path: 'visual-acuity-options', name: 'admin.visual-acuity-options', component: () => import('../pages/VisualAcuityOptions.vue'), meta: { title: 'Visual Acuity Options' } },
       { path: 'surgery-advices', name: 'admin.surgery-advices', component: () => import('../pages/SurgeryAdvices.vue'), meta: { title: 'Surgery Advice' } },
       { path: 'dosages', name: 'admin.dosages', component: () => import('../pages/Dosages.vue'), meta: { title: 'Dosages' } },

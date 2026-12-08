@@ -107,6 +107,7 @@ const manageMenu = computed(() => auth.roleKey !== 'admin' ? [] : [
   { to: '/admin/users', label: 'Users', icon: UserPlus },
   { to: '/admin/investigations', label: 'Investigations', icon: FileText },
   { to: '/admin/complaints', label: 'Complaints', icon: FileText },
+  { to: '/admin/diagnoses', label: 'Diagnoses', icon: Stethoscope },
   { to: '/admin/visual-acuity-options', label: 'Visual Acuity Options', icon: Eye },
   { to: '/admin/surgery-advices', label: 'Surgery Advice', icon: Stethoscope },
   { to: '/admin/dosages', label: 'Dosages', icon: Pill },
