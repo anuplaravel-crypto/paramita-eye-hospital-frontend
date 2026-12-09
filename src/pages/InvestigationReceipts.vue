@@ -624,6 +624,8 @@
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { ChevronDown, Eye, FileText, Pencil, Plus, Printer, Search, Trash2, X } from '@lucide/vue'
+import Swal from 'sweetalert2'
+import 'sweetalert2/dist/sweetalert2.min.css'
 import api from '../api/axios'
 
 let nextItemKey = 0
@@ -1274,7 +1276,19 @@ function printMoneyReceipt() {
   window.print()
 }
 async function deleteReceipt(receipt) {
-  if (!window.confirm('Delete receipt "' + receipt.receipt_number + '" and all its investigation items?')) return
+  const result = await Swal.fire({
+    title: 'Delete receipt?',
+    text: 'Delete receipt "' + receipt.receipt_number + '" and all its investigation items? This action cannot be undone.',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText: 'Delete',
+    cancelButtonText: 'Cancel',
+    confirmButtonColor: '#dc2626',
+    cancelButtonColor: '#64748b',
+    reverseButtons: true,
+    focusCancel: true,
+  })
+  if (!result.isConfirmed) return
 
   try {
     await api.delete('/admin/investigation-receipts/' + receipt.id)
