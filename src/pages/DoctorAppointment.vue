@@ -81,7 +81,7 @@
       </nav>
       </div>
 
-      <section v-if="!isInvestigationPage" class="workspace-grid clinical-tab-workspace">
+      <section v-if="!isInvestigationPage" class="workspace-grid clinical-tab-workspace" :class="{ 'consultation-full-width': activeClinicalTab === 'consultation' }">
         <div class="clinical-main-column">
       <template v-if="activeClinicalTab === 'consultation'">
         <div class="card workspace-card">
@@ -234,7 +234,7 @@
         <button class="btn btn-outline add-medicine" type="button" @click="addMedicine"><Plus :size="16" /> Add another medicine</button>
       </section>
         </div>
-        <aside class="side-column clinical-review-column">
+        <aside v-if="activeClinicalTab !== 'consultation'" class="side-column clinical-review-column">
           <div class="card side-card report-list-card">
             <div class="side-title"><FileCheck2 :size="17" /><h2>Investigation reports</h2><span class="report-count">{{ appointment?.consultation?.investigation_reports?.length || 0 }}</span></div>
             <div v-if="appointment?.consultation?.investigation_reports?.length" class="submitted-report-list">
@@ -1945,6 +1945,7 @@ function statusLabel(status) {
 .visit-page-link.active { color: var(--primary); background: #f0efff; }
 .workspace-grid { display: grid; grid-template-columns: minmax(0, 1fr) 310px; align-items: start; gap: 17px; }
 .clinical-tab-workspace { grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; }
+.clinical-tab-workspace.consultation-full-width { grid-template-columns: minmax(0, 1fr); }
 .clinical-main-column { min-width: 0; }
 .clinical-review-column { position: sticky; top: 250px; max-height: calc(100vh - 268px); overflow-y: auto; padding-right: 4px; scrollbar-gutter: stable; }
 .workspace-card, .side-card { padding: 21px; }
